@@ -1,0 +1,308 @@
+
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#101827">
+  <title>FIFA PRONO</title>
+  <style>
+    :root {
+      --bg: #0b1220;
+      --panel: #151f30;
+      --panel2: #1c2940;
+      --text: #f4f7fb;
+      --muted: #9baac0;
+      --green: #22c55e;
+      --blue: #38bdf8;
+      --border: #2b3a50;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: Arial, sans-serif;
+    }
+
+    header {
+      padding: 22px 16px;
+      background: #101a2a;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .brand {
+      font-size: 25px;
+      font-weight: 900;
+      letter-spacing: 1px;
+    }
+
+    .brand span { color: var(--green); }
+
+    .slogan {
+      color: var(--muted);
+      margin-top: 7px;
+      font-size: 12px;
+    }
+
+    nav {
+      display: flex;
+      overflow-x: auto;
+      gap: 8px;
+      padding: 12px;
+      background: #101a2a;
+    }
+
+    nav button {
+      flex-shrink: 0;
+      border: 1px solid var(--border);
+      background: var(--panel);
+      color: var(--text);
+      padding: 10px 14px;
+      border-radius: 9px;
+      cursor: pointer;
+    }
+
+    nav button.active {
+      background: var(--green);
+      color: #07140b;
+      font-weight: bold;
+    }
+
+    main {
+      max-width: 950px;
+      margin: auto;
+      padding: 18px 14px 40px;
+    }
+
+    .hero {
+      background: linear-gradient(135deg, #153b32, #172c48);
+      border: 1px solid #285747;
+      border-radius: 15px;
+      padding: 22px;
+      margin-bottom: 20px;
+    }
+
+    .hero h1 { margin: 0 0 9px; font-size: 23px; }
+    .hero p { color: #c5d6d1; font-size: 14px; line-height: 1.5; }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+
+    .stat, .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 15px;
+    }
+
+    .stat strong {
+      display: block;
+      font-size: 22px;
+      color: var(--green);
+      margin-bottom: 5px;
+    }
+
+    .stat small { color: var(--muted); }
+
+    h2 { font-size: 19px; margin: 23px 0 12px; }
+
+    .category {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 9px;
+      background: var(--panel);
+      padding: 13px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+
+    .tag {
+      font-size: 11px;
+      color: #fbbf24;
+      background: #3b2d14;
+      padding: 6px 9px;
+      border-radius: 20px;
+    }
+
+    .notice {
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.6;
+      background: #172438;
+      border-radius: 10px;
+      padding: 13px;
+      margin-top: 15px;
+    }
+
+    .hidden { display: none; }
+
+    .refresh {
+      border: none;
+      background: var(--green);
+      color: #06150b;
+      font-weight: bold;
+      padding: 11px 15px;
+      border-radius: 9px;
+      cursor: pointer;
+      margin-top: 10px;
+    }
+
+    .muted { color: var(--muted); font-size: 13px; }
+
+    footer {
+      text-align: center;
+      color: var(--muted);
+      font-size: 12px;
+      padding: 25px 10px;
+      border-top: 1px solid var(--border);
+    }
+
+    @media(max-width: 420px) {
+      .grid { grid-template-columns: 1fr 1fr; }
+      .hero h1 { font-size: 20px; }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="brand">FIFA <span>PRONO</span></div>
+  <div class="slogan">L'ANALYSE AVANT LE HASARD.</div>
+</header>
+
+<nav>
+  <button class="active" data-page="accueil">Accueil</button>
+  <button data-page="matchs">Matchs</button>
+  <button data-page="analyses">Analyses</button>
+  <button data-page="pronostics">Pronostics</button>
+  <button data-page="stats">Statistiques</button>
+</nav>
+
+<main>
+  <section id="accueil" class="page">
+    <div class="hero">
+      <h1>Bienvenue sur FIFA PRONO</h1>
+      <p>Plateforme indépendante d'analyse du football virtuel 1xBet. Trois catégories, un seul moteur d'analyse.</p>
+    </div>
+
+    <div class="grid">
+      <div class="stat">
+        <strong id="total-matchs">0</strong>
+        <small>Matchs disponibles</small>
+      </div>
+      <div class="stat">
+        <strong id="total-pronos">0</strong>
+        <small>Pronostics</small>
+      </div>
+    </div>
+
+    <h2>Nos catégories</h2>
+    <div id="categories"></div>
+
+    <div class="notice">
+      Les données et les pronostics ne seront affichés qu'après vérification de la source.
+      Aucun résultat ni aucune probabilité ne sera inventé.
+    </div>
+  </section>
+
+  <section id="matchs" class="page hidden">
+    <h2>Matchs virtuels</h2>
+    <p class="muted">Matchs réellement récupérés depuis une source vérifiée.</p>
+    <div id="liste-matchs" class="card">Chargement...</div>
+    <button class="refresh" onclick="chargerDonnees()">Actualiser</button>
+  </section>
+
+  <section id="analyses" class="page hidden">
+    <h2>Analyses FIFA</h2>
+    <div class="card">
+      <p>Aucune analyse disponible pour le moment.</p>
+      <p class="muted">Le moteur attend des données historiques vérifiables.</p>
+    </div>
+  </section>
+
+  <section id="pronostics" class="page hidden">
+    <h2>Pronostics automatiques</h2>
+    <div id="liste-pronostics" class="card">
+      Aucun pronostic disponible pour le moment.
+    </div>
+  </section>
+
+  <section id="stats" class="page hidden">
+    <h2>Statistiques</h2>
+    <div id="statistiques" class="card">
+      <p>Historique en attente des premiers pronostics vérifiés.</p>
+    </div>
+  </section>
+</main>
+
+<footer>
+  FIFA PRONO · Version 1.0 · Aucun pari n'est garanti.
+</footer>
+
+<script>
+  const pages = document.querySelectorAll('.page');
+  const boutons = document.querySelectorAll('nav button');
+
+  boutons.forEach(bouton => {
+    bouton.addEventListener('click', () => {
+      pages.forEach(page => page.classList.add('hidden'));
+      boutons.forEach(b => b.classList.remove('active'));
+
+      document.getElementById(bouton.dataset.page)
+        .classList.remove('hidden');
+
+      bouton.classList.add('active');
+    });
+  });
+
+  const categories = [
+    'FIFA 3x3',
+    'FIFA 2x4',
+    'FIFA 4x4',
+    'Autres championnats virtuels'
+  ];
+
+  document.getElementById('categories').innerHTML =
+    categories.map(nom => `
+      <div class="category">
+        <strong>${nom}</strong>
+        <span class="tag">En préparation</span>
+      </div>
+    `).join('');
+
+  async function chargerDonnees() {
+    const zoneMatchs = document.getElementById('liste-matchs');
+    zoneMatchs.textContent = 'Vérification des données...';
+
+    try {
+      const response = await fetch('/api/matchs');
+      if (!response.ok) throw new Error('Erreur serveur');
+
+      const data = await response.json();
+
+      document.getElementById('total-matchs').textContent =
+        data.total || 0;
+
+      zoneMatchs.textContent =
+        data.message || 'Aucun match disponible.';
+    } catch (error) {
+      zoneMatchs.textContent =
+        'Impossible de contacter le serveur. Réessaie plus tard.';
+    }
+  }
+
+  chargerDonnees();
+</script>
+
+</body>
+      </html>
+        

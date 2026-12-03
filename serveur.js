@@ -106,6 +106,74 @@ app.get('/api/historique', (req, res) => {
   });
 });
 
+// Diagnostic de connexion PulseScore
+app.get('/api/diagnostic-pulsescore', async (req, res) => {
+  const key = process.env.PULSESCORE_API_KEY;
+
+  if (!key) {
+    return res.status(400).json({
+      succes: false,
+      erreur: 'Clé PulseScore absente.'
+    });
+  }
+
+  const base = 'https://api.pulsescore.net/api/onexbet';
+
+  async function tester(endpoint) {
+    try {
+      const response = await fetch(base + endpoint, {
+        headers: {
+          'X-Secret': key,
+          'Accept-Encoding': 'gzip'
+        },
+        signal: AbortSignal.timeout(15000)
+      });
+
+      const data = await response.json();
+
+      const evenements = Array.isArray(data.events)
+        ? data.events
+        : [];
+
+      return {
+        statut_http: response.status,
+        succes: response.ok,
+        total: data.total ?? evenements.length,
+        evenements: evenements.slice(0, 10).map(e => ({
+          id: e.eventId ?? e.id ?? null,
+          domicile: e.home ?? null,
+          exterieur: e.away ?? null,
+          championnat: e.league ?? e.leagueName ?? null,
+          virtuel: e.isVirtual ?? false,
+          format: e.format ?? null
+        })),
+        erreur: response.ok ? null : (data.message ?? data.error ?? 'Erreur API')
+      };
+    } catch (error) {
+      return {
+        succes: false,
+        erreur: error.name === 'TimeoutError'
+          ? 'Délai dépassé'
+          : error.message
+      };
+    }
+  }
+
+  const [football, esports, resultats] = await Promise.all([
+    tester('/soccer/events?page=1&limit=10'),
+    tester('/esports/events?page=1&limit=10'),
+    tester('/results/sports')
+  ]);
+
+  res.json({
+    succes: true,
+    diagnostic: 'PulseScore 1xBet',
+    football,
+    esports,
+    resultats
+  });
+});
+      
 // Erreur 404
 app.use((req, res) => {
   res.status(404).json({

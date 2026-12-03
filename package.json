@@ -1,0 +1,14 @@
+
+{
+  "name": "fifa-prono",
+  "version": "1.0.0",
+  "description": "Analyseur intelligent de football virtuel 1xBet",
+  "main": "serveur.js",
+  "scripts": {
+    "start": "node serveur.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "cors": "^2.8.5"
+  }
+}

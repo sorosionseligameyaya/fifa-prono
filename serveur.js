@@ -266,12 +266,16 @@ async function interrogerPulseScore(chemin) {
     reponse: contenu
   };
 }
+
+// =====================================
+// RECUPERATION DES EVENEMENTS
+// =====================================
+
+async function recupererEvenements() {
   const key = process.env.PULSESCORE_API_KEY;
 
   if (!key) {
-    throw new Error(
-      'Clé PULSESCORE_API_KEY absente.'
-    );
+    throw new Error('Clé PULSESCORE_API_KEY absente.');
   }
 
   const attente = DELAI_API_MS -
@@ -283,8 +287,7 @@ async function interrogerPulseScore(chemin) {
 
   dernierAppelAPI = Date.now();
 
-  const url =
-    API_BASE + '/soccer/events?page=1&limit=100';
+  const url = API_BASE + '/soccer/events?page=1&limit=100';
 
   const response = await fetch(url, {
     method: 'GET',
@@ -297,23 +300,17 @@ async function interrogerPulseScore(chemin) {
   });
 
   if (response.status === 429) {
-    throw new Error(
-      'Limite PulseScore atteinte (429). Réessayer plus tard.'
-    );
+    throw new Error('Limite PulseScore atteinte (429).');
   }
 
   if (!response.ok) {
-    throw new Error(
-      'Erreur PulseScore HTTP ' + response.status
-    );
+    throw new Error('Erreur PulseScore HTTP ' + response.status);
   }
 
   const data = await response.json();
 
   if (!Array.isArray(data.events)) {
-    throw new Error(
-      'Réponse PulseScore non reconnue.'
-    );
+    throw new Error('Réponse PulseScore non reconnue.');
   }
 
   return {
@@ -321,6 +318,14 @@ async function interrogerPulseScore(chemin) {
     evenements: data.events
   };
 }
+// =====================================
+// ACTUALISATION
+// =====================================
+
+async function actualiserMatchs(force = false) {
+  if (chargementEnCours) {
+    return chargementEnCours;
+  }
 
 // =====================================
 // ACTUALISATION

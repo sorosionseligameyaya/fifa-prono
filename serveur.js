@@ -687,6 +687,39 @@ app.get('/api/diagnostic-evenement/:id', async (req, res) => {
     });
   }
 });
+
+// =====================================
+// DIAGNOSTIC DES RESULTATS GENERAUX
+// =====================================
+
+app.get('/api/diagnostic-resultats', async (req, res) => {
+  try {
+    const resultat = await interrogerPulseScore(
+      '/results?sport=soccer&page=1&limit=100'
+    );
+
+    const contenu = resultat.reponse;
+    const donnees = contenu?.data;
+
+    res.json({
+      succes: resultat.succes,
+      diagnostic: 'Résultats généraux PulseScore',
+      statut_http: resultat.statut_http,
+      total: contenu?.total ?? null,
+      nombre_donnees: Array.isArray(donnees)
+        ? donnees.length
+        : null,
+      reponse: contenu
+    });
+
+  } catch (error) {
+    res.status(503).json({
+      succes: false,
+      erreur: error.message
+    });
+  }
+});
+
 // =====================================
 // ERREUR 404
 // =====================================

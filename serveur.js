@@ -772,6 +772,61 @@ app.get('/api/diagnostic-ligues-resultats', async (req, res) => {
     });
   }
 });
+
+// =====================================
+// RECHERCHE AUTOMATIQUE DES LIGUES FIFA
+// =====================================
+
+app.get('/api/recherche-ligues-fifa', async (req, res) => {
+  try {
+    const premier = await interrogerPulseScore(
+      '/results/leagues?sport=soccer&page=1&limit=50'
+    );
+
+    if (!premier.succes) {
+      return res.status(502).json({
+        succes: false,
+        erreur: premier.reponse
+      });
+    }
+
+    const contenu = premier.reponse;
+    const totalPages = contenu?.totalPages || 1;
+    const toutesLesLigues = [...(contenu?.leagues || [])];
+
+    for (let page = 2; page <= totalPages; page++) {
+      const resultat = await interrogerPulseScore(
+        `/results/leagues?sport=soccer&page=${page}&limit=50`
+      );
+
+      if (resultat.succes && Array.isArray(resultat.reponse?.leagues)) {
+        toutesLesLigues.push(...resultat.reponse.leagues);
+      }
+    }
+
+    const motsCles = /fifa|e.?football|e.?soccer|esoccer|virtual|volta|fc\s?2[3-6]/i;
+
+    const liguesFifa = toutesLesLigues.filter(ligue =>
+      motsCles.test(ligue.name || '')
+    );
+
+    res.json({
+      succes: true,
+      diagnostic: 'Recherche automatique des ligues FIFA',
+      pages_parcourues: totalPages,
+      total_ligues: toutesLesLigues.length,
+      ligues_detectees: liguesFifa.length,
+      ligues: liguesFifa
+    });
+
+  } catch (error) {
+    res.status(503).json({
+      succes: false,
+      erreur: error.message
+    });
+  }
+});
+
 // =====================================
 // ERREUR 404
 // =====================================

@@ -1130,6 +1130,7 @@ for (let page = 2; page <= totalPages; page++) {
   }
 });
    
+
 app.get('/api/analyse-fifa23', async (req, res) => {
   try {
     const equipe1 = String(req.query.equipe1 || '').trim();
@@ -1147,7 +1148,8 @@ app.get('/api/analyse-fifa23', async (req, res) => {
     const response = await fetch(url);
     const donnees = await response.json();
 
-    if (!response.ok || !donnees.succes) {
+    if (!response.ok || !donnees.succes ||
+        !Array.isArray(donnees.statistiques)) {
       return res.status(502).json({
         succes: false,
         erreur: 'Impossible de récupérer les statistiques historiques.'
@@ -1187,38 +1189,54 @@ app.get('/api/analyse-fifa23', async (req, res) => {
           ? equipe2 : 'Égalité'
     };
 
-const butsAttendusEquipe1 = Number(
-  ((a.moyenne_buts_marques + b.moyenne_buts_encaisses) / 2).toFixed(2)
-);
+    // Estimation indicative des buts attendus
+    const butsAttendusEquipe1 = Number(
+      ((a.moyenne_buts_marques +
+        b.moyenne_buts_encaisses) / 2).toFixed(2)
+    );
 
-const butsAttendusEquipe2 = Number(
-  ((b.moyenne_buts_marques + a.moyenne_buts_encaisses) / 2).toFixed(2)
-);
+    const butsAttendusEquipe2 = Number(
+      ((b.moyenne_buts_marques +
+        a.moyenne_buts_encaisses) / 2).toFixed(2)
+    );
 
-const totalButsAttendus = Number(
-  (butsAttendusEquipe1 + butsAttendusEquipe2).toFixed(2)
-);
+    const totalButsAttendus = Number(
+      (butsAttendusEquipe1 + butsAttendusEquipe2).toFixed(2)
+    );
 
-function evaluerFiabilite(matchs) {
-  if (matchs >= 15) return 'Bonne base historique';
-  if (matchs >= 10) return 'Base moyenne';
-  return 'Données limitées';
-}
+    // Fiabilité basée uniquement sur le nombre de matchs
+    function evaluerFiabilite(nombreMatchs) {
+      if (nombreMatchs >= 15) return 'Bonne base historique';
+      if (nombreMatchs >= 10) return 'Base moyenne';
+      return 'Données limitées';
+    }
 
-const fiabilite = {
-  equipe1: evaluerFiabilite(a.matchs),
-  equipe2: evaluerFiabilite(b.matchs),
-  nombre_matchs_total: a.matchs + b.matchs
-};
-      
+    const fiabilite = {
+      equipe1: evaluerFiabilite(a.matchs),
+      equipe2: evaluerFiabilite(b.matchs),
+      nombre_matchs_total: a.matchs + b.matchs
+    };
+
     res.json({
       succes: true,
       analyse: 'Comparaison historique FIFA 23',
       source: 'PulseScore',
+
       equipe1: a,
       equipe2: b,
+
       avantages: avantage,
-      avertissement: 'Comparaison basée sur les résultats historiques. Ce ne sont pas des probabilités garanties pour le prochain match.'
+
+      buts_attendus: {
+        equipe1: butsAttendusEquipe1,
+        equipe2: butsAttendusEquipe2,
+        total: totalButsAttendus
+      },
+
+      fiabilite: fiabilite,
+
+      avertissement:
+        'Les buts attendus sont une moyenne indicative basée sur les statistiques historiques. La fiabilité dépend du nombre de matchs disponibles. Aucune probabilité ni garantie de résultat.'
     });
 
   } catch (error) {
@@ -1228,6 +1246,7 @@ const fiabilite = {
     });
   }
 });
+      
     
 // =====================================
 // ERREUR 404

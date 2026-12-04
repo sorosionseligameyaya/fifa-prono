@@ -856,6 +856,32 @@ app.get('/api/diagnostic-fifa23-final', async (req, res) => {
   }
 });
   
+ // =====================================
+ // VERIFICATION RESULTAT FINAL FIFA 23
+ // =====================================
+
+app.get('/api/test-resultat-final-fifa23', async (req, res) => {
+  try {
+    const resultat = await interrogerPulseScore(
+      '/results/events/776558541'
+    );
+
+    res.json({
+      succes: resultat.succes,
+      diagnostic: 'Vérification résultat final FIFA 23',
+      statut_http: resultat.statut_http,
+      evenement: resultat.reponse,
+      erreur: resultat.succes ? null : resultat.reponse
+    });
+
+  } catch (error) {
+    res.status(503).json({
+      succes: false,
+      erreur: error.message
+    });
+  }
+});
+
 // =====================================
 // ERREUR 404
 // =====================================

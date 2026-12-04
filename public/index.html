@@ -5,7 +5,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#101827">
-  <title>FIFA PRONO</title>
+  <title>FIFA PRONO V2</title>
+
   <style>
     :root {
       --bg: #0b1220;
@@ -16,6 +17,7 @@
       --green: #22c55e;
       --blue: #38bdf8;
       --border: #2b3a50;
+      --yellow: #fbbf24;
     }
 
     * { box-sizing: border-box; }
@@ -86,7 +88,12 @@
     }
 
     .hero h1 { margin: 0 0 9px; font-size: 23px; }
-    .hero p { color: #c5d6d1; font-size: 14px; line-height: 1.5; }
+
+    .hero p {
+      color: #c5d6d1;
+      font-size: 14px;
+      line-height: 1.5;
+    }
 
     .grid {
       display: grid;
@@ -104,7 +111,7 @@
 
     .stat strong {
       display: block;
-      font-size: 22px;
+      font-size: 25px;
       color: var(--green);
       margin-bottom: 5px;
     }
@@ -127,10 +134,16 @@
 
     .tag {
       font-size: 11px;
-      color: #fbbf24;
+      color: var(--yellow);
       background: #3b2d14;
       padding: 6px 9px;
       border-radius: 20px;
+      white-space: nowrap;
+    }
+
+    .tag.ready {
+      color: var(--green);
+      background: #123522;
     }
 
     .notice {
@@ -153,10 +166,81 @@
       padding: 11px 15px;
       border-radius: 9px;
       cursor: pointer;
-      margin-top: 10px;
+      margin-top: 12px;
     }
 
-    .muted { color: var(--muted); font-size: 13px; }
+    .refresh:disabled {
+      opacity: .6;
+      cursor: wait;
+    }
+
+    .muted {
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .match-card {
+      background: var(--panel2);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 14px;
+      margin-bottom: 11px;
+    }
+
+    .teams {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      font-weight: bold;
+      font-size: 14px;
+    }
+
+    .teams span {
+      flex: 1;
+      overflow-wrap: anywhere;
+    }
+
+    .teams span:last-child { text-align: right; }
+
+    .versus {
+      color: var(--green);
+      flex: 0 !important;
+    }
+
+    .match-info {
+      color: var(--muted);
+      font-size: 12px;
+      margin-top: 12px;
+      line-height: 1.6;
+    }
+
+    .match-status {
+      display: inline-block;
+      color: var(--yellow);
+      background: #3b2d14;
+      border-radius: 20px;
+      padding: 5px 9px;
+      font-size: 10px;
+      margin-top: 9px;
+    }
+
+    .filter {
+      width: 100%;
+      padding: 12px;
+      margin: 12px 0;
+      color: var(--text);
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+    }
+
+    .empty {
+      text-align: center;
+      padding: 22px 10px;
+      color: var(--muted);
+      line-height: 1.6;
+    }
 
     footer {
       text-align: center;
@@ -167,11 +251,12 @@
     }
 
     @media(max-width: 420px) {
-      .grid { grid-template-columns: 1fr 1fr; }
       .hero h1 { font-size: 20px; }
+      .teams { font-size: 12px; }
     }
   </style>
 </head>
+
 <body>
 
 <header>
@@ -188,10 +273,16 @@
 </nav>
 
 <main>
+
+  <!-- ACCUEIL -->
   <section id="accueil" class="page">
+
     <div class="hero">
       <h1>Bienvenue sur FIFA PRONO</h1>
-      <p>Plateforme indépendante d'analyse du football virtuel 1xBet. Trois catégories, un seul moteur d'analyse.</p>
+      <p>
+        Plateforme indépendante d'analyse du football virtuel 1xBet.
+        Les matchs sont récupérés depuis PulseScore.
+      </p>
     </div>
 
     <div class="grid">
@@ -199,6 +290,7 @@
         <strong id="total-matchs">0</strong>
         <small>Matchs disponibles</small>
       </div>
+
       <div class="stat">
         <strong id="total-pronos">0</strong>
         <small>Pronostics</small>
@@ -208,61 +300,91 @@
     <h2>Nos catégories</h2>
     <div id="categories"></div>
 
-    <div class="notice">
-      Les données et les pronostics ne seront affichés qu'après vérification de la source.
-      Aucun résultat ni aucune probabilité ne sera inventé.
+    <div class="notice" id="etat-source">
+      Vérification de la connexion PulseScore...
     </div>
+
   </section>
 
+  <!-- MATCHS -->
   <section id="matchs" class="page hidden">
+
     <h2>Matchs virtuels</h2>
-    <p class="muted">Matchs réellement récupérés depuis une source vérifiée.</p>
-    <div id="liste-matchs" class="card">Chargement...</div>
-    <button class="refresh" onclick="chargerDonnees()">Actualiser</button>
+
+    <p class="muted">
+      Matchs réellement récupérés depuis PulseScore.
+    </p>
+
+    <select id="filtre-categorie" class="filter">
+      <option value="">Toutes les catégories</option>
+      <option value="FIFA 3x3">FIFA 3x3</option>
+      <option value="FIFA 2x4">FIFA 2x4</option>
+      <option value="FIFA 4x4">FIFA 4x4</option>
+      <option value="Autres championnats virtuels">
+        Autres championnats virtuels
+      </option>
+    </select>
+
+    <div id="liste-matchs" class="card">
+      Chargement des matchs...
+    </div>
+
+    <button class="refresh" id="bouton-actualiser"
+      onclick="chargerDonnees(true)">
+      Actualiser
+    </button>
+
   </section>
 
+  <!-- ANALYSES -->
   <section id="analyses" class="page hidden">
+
     <h2>Analyses FIFA</h2>
+
     <div class="card">
       <p>Aucune analyse disponible pour le moment.</p>
-      <p class="muted">Le moteur attend des données historiques vérifiables.</p>
+      <p class="muted">
+        Le moteur attend des historiques et des résultats vérifiés.
+      </p>
     </div>
+
   </section>
 
+  <!-- PRONOSTICS -->
   <section id="pronostics" class="page hidden">
+
     <h2>Pronostics automatiques</h2>
+
     <div id="liste-pronostics" class="card">
       Aucun pronostic disponible pour le moment.
     </div>
+
   </section>
 
+  <!-- STATISTIQUES -->
   <section id="stats" class="page hidden">
+
     <h2>Statistiques</h2>
+
     <div id="statistiques" class="card">
       <p>Historique en attente des premiers pronostics vérifiés.</p>
     </div>
+
   </section>
+
 </main>
 
 <footer>
-  FIFA PRONO · Version 1.0 · Aucun pari n'est garanti.
+  FIFA PRONO · Version <span id="version">2.0.0</span>
+  · Aucun pari n'est garanti.
 </footer>
 
 <script>
+
   const pages = document.querySelectorAll('.page');
   const boutons = document.querySelectorAll('nav button');
 
-  boutons.forEach(bouton => {
-    bouton.addEventListener('click', () => {
-      pages.forEach(page => page.classList.add('hidden'));
-      boutons.forEach(b => b.classList.remove('active'));
-
-      document.getElementById(bouton.dataset.page)
-        .classList.remove('hidden');
-
-      bouton.classList.add('active');
-    });
-  });
+  let tousLesMatchs = [];
 
   const categories = [
     'FIFA 3x3',
@@ -271,38 +393,274 @@
     'Autres championnats virtuels'
   ];
 
-  document.getElementById('categories').innerHTML =
-    categories.map(nom => `
-      <div class="category">
-        <strong>${nom}</strong>
-        <span class="tag">En préparation</span>
-      </div>
-    `).join('');
+  // NAVIGATION
+  boutons.forEach(bouton => {
+    bouton.addEventListener('click', () => {
 
-  async function chargerDonnees() {
-    const zoneMatchs = document.getElementById('liste-matchs');
-    zoneMatchs.textContent = 'Vérification des données...';
+      pages.forEach(page => page.classList.add('hidden'));
+      boutons.forEach(b => b.classList.remove('active'));
+
+      document.getElementById(bouton.dataset.page)
+        .classList.remove('hidden');
+
+      bouton.classList.add('active');
+
+      if (bouton.dataset.page === 'matchs') {
+        afficherMatchs();
+      }
+    });
+  });
+
+  // CREATION SECURISEE D'UN ELEMENT TEXTE
+  function creerElement(tag, classe, contenu) {
+    const element = document.createElement(tag);
+
+    if (classe) element.className = classe;
+
+    if (contenu !== undefined) {
+      element.textContent = contenu;
+    }
+
+    return element;
+  }
+
+  // FORMAT DATE
+  function formaterDate(date) {
+    if (!date) return 'Horaire non disponible';
+
+    const valeur = new Date(date);
+
+    if (Number.isNaN(valeur.getTime())) {
+      return 'Horaire non disponible';
+    }
+
+    return valeur.toLocaleString('fr-FR', {
+      timeZone: 'Africa/Abidjan',
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit'
+    });
+  }
+
+  // AFFICHAGE DES CATEGORIES
+  function afficherCategories() {
+
+    const zone = document.getElementById('categories');
+    zone.replaceChildren();
+
+    categories.forEach(nom => {
+
+      const total = tousLesMatchs.filter(
+        m => m.categorie === nom
+      ).length;
+
+      const ligne = creerElement('div', 'category');
+
+      const titre = creerElement('strong', '', nom);
+
+      const badge = creerElement(
+        'span',
+        total > 0 ? 'tag ready' : 'tag',
+        total > 0 ? total + ' match(s)' : 'En attente'
+      );
+
+      ligne.append(titre, badge);
+      zone.appendChild(ligne);
+    });
+  }
+
+  // AFFICHAGE DES MATCHS
+  function afficherMatchs() {
+
+    const zone = document.getElementById('liste-matchs');
+
+    const filtre = document.getElementById(
+      'filtre-categorie'
+    ).value;
+
+    const liste = filtre
+      ? tousLesMatchs.filter(m => m.categorie === filtre)
+      : tousLesMatchs;
+
+    zone.replaceChildren();
+
+    if (!liste.length) {
+
+      zone.appendChild(
+        creerElement(
+          'div',
+          'empty',
+          tousLesMatchs.length
+            ? 'Aucun match dans cette catégorie.'
+            : 'Aucun match virtuel disponible pour le moment.'
+        )
+      );
+
+      return;
+    }
+
+    liste.forEach(match => {
+
+      const carte = creerElement('div', 'match-card');
+
+      const equipes = creerElement('div', 'teams');
+
+      equipes.append(
+        creerElement('span', '', match.domicile),
+        creerElement('span', 'versus', 'VS'),
+        creerElement('span', '', match.exterieur)
+      );
+
+      const infos = creerElement('div', 'match-info');
+
+      infos.textContent =
+        'Championnat : ' + (match.championnat || 'Non renseigné') +
+        '\nCatégorie : ' + (match.categorie || 'Non classée') +
+        '\nDate : ' + formaterDate(match.date) +
+        '\nIdentifiant : ' + (match.id || 'Non disponible');
+
+      infos.style.whiteSpace = 'pre-line';
+
+      const statut = creerElement(
+        'span',
+        'match-status',
+        'Résultat à vérifier'
+      );
+
+      carte.append(equipes, infos, statut);
+      zone.appendChild(carte);
+
+    });
+  }
+
+  // CHARGEMENT DES DONNEES
+  async function chargerDonnees(force = false) {
+
+    const bouton = document.getElementById(
+      'bouton-actualiser'
+    );
+
+    const zone = document.getElementById('liste-matchs');
+
+    bouton.disabled = true;
+    bouton.textContent = 'Actualisation...';
+
+    zone.textContent = 'Récupération des matchs...';
 
     try {
-      const response = await fetch('/api/matchs');
-      if (!response.ok) throw new Error('Erreur serveur');
+
+      const url = force
+        ? '/api/actualiser'
+        : '/api/matchs';
+
+      const response = await fetch(url);
 
       const data = await response.json();
 
-      document.getElementById('total-matchs').textContent =
-        data.total || 0;
+      if (!response.ok || !data.succes) {
+        throw new Error(data.erreur || 'Erreur de récupération');
+      }
 
-      zoneMatchs.textContent =
-        data.message || 'Aucun match disponible.';
+      tousLesMatchs = Array.isArray(data.matchs)
+        ? data.matchs
+        : [];
+
+      document.getElementById('total-matchs').textContent =
+        data.total_virtuels ?? data.total ?? tousLesMatchs.length;
+
+      afficherCategories();
+      afficherMatchs();
+
+      document.getElementById('etat-source').textContent =
+        'Source : PulseScore | ' +
+        tousLesMatchs.length +
+        ' matchs virtuels récupérés.';
+
     } catch (error) {
-      zoneMatchs.textContent =
-        'Impossible de contacter le serveur. Réessaie plus tard.';
+
+      zone.textContent =
+        'Erreur : ' + error.message;
+
+      document.getElementById('etat-source').textContent =
+        'Connexion aux données momentanément indisponible.';
+
+    } finally {
+
+      bouton.disabled = false;
+      bouton.textContent = 'Actualiser';
+
     }
   }
 
-  chargerDonnees();
+  // FILTRE
+  document.getElementById('filtre-categorie')
+    .addEventListener('change', afficherMatchs);
+
+  // VERSION SERVEUR
+  async function chargerStatut() {
+
+    try {
+
+      const response = await fetch('/api/statut');
+
+      if (!response.ok) return;
+
+      const data = await response.json();
+
+      if (data.version) {
+        document.getElementById('version').textContent =
+          data.version;
+      }
+
+    } catch (error) {
+      console.log('Statut indisponible.');
+    }
+  }
+
+  // PRONOSTICS
+  async function chargerPronostics() {
+
+    try {
+
+      const response = await fetch('/api/pronostics');
+      const data = await response.json();
+
+      const zone = document.getElementById('liste-pronostics');
+
+      zone.replaceChildren();
+
+      zone.appendChild(
+        creerElement(
+          'p',
+          '',
+          data.message || 'Aucun pronostic disponible.'
+        )
+      );
+
+      document.getElementById('total-pronos').textContent =
+        data.total || 0;
+
+    } catch (error) {
+      console.log('Pronostics indisponibles.');
+    }
+  }
+
+  // INITIALISATION
+  async function initialiser() {
+
+    await Promise.all([
+      chargerDonnees(),
+      chargerStatut(),
+      chargerPronostics()
+    ]);
+
+  }
+
+  initialiser();
+
 </script>
 
 </body>
-      </html>
-        
+</html>

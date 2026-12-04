@@ -935,42 +935,66 @@ app.get('/api/test-anciens-fifa23', async (req, res) => {
 
 app.get('/api/statistiques-fifa23', async (req, res) => {
   try {
-    const nomLigue = encodeURIComponent(
-      'FIFA 23. Volta daily league'
-    );
 
-    const premierePage = await interrogerPulseScore(
-      `/results?sport=soccer&league=${nomLigue}&page=1&limit=50`
-    );
+const nomLigue = encodeURIComponent(
+  'FIFA 23. Volta daily league'
+);
 
-    if (!premierePage.succes) {
-      return res.status(502).json({
-        succes: false,
-        erreur: 'Impossible de récupérer les résultats FIFA 23.',
-        details: premierePage.reponse
-      });
-    }
+const limite = 20;
 
-    const contenu = premierePage.reponse;
-    const totalPages = Number(contenu?.totalPages) ||
-  Math.ceil((Number(contenu?.total) || 20) / 20);
+const premierePage = await interrogerPulseScore(
+  `/results?sport=soccer&league=${nomLigue}&page=1&limit=${limite}`
+);
 
-    let evenements = Array.isArray(contenu?.results)
-      ? [...contenu.results]
-      : [];
+if (!premierePage.succes) {
+  return res.status(502).json({
+    succes: false,
+    erreur: 'Échec de récupération de la première page.',
+    details: premierePage.reponse
+  });
+}
 
-    for (let page = 2; page <= totalPages; page++) {
-      const resultat = await interrogerPulseScore(
-        `/results?sport=soccer&league=${nomLigue}&page=${page}&limit=50`
-      );
+const contenu = premierePage.reponse;
 
-      if (
-        resultat.succes &&
-        Array.isArray(resultat.reponse?.results)
-      ) {
-        evenements.push(...resultat.reponse.results);
+if (!Array.isArray(contenu?.results)) {
+  return res.status(502).json({
+    succes: false,
+    erreur: 'Format de réponse PulseScore invalide.'
+  });
+}
+
+const totalAnnonce = Number(contenu.total) || 0;
+
+const totalPages = totalAnnonce > 0
+  ? Math.ceil(totalAnnonce / limite)
+  : Number(contenu.totalPages) || 1;
+
+let evenements = [...contenu.results];
+const pagesRecues = [1];
+
+for (let page = 2; page <= totalPages; page++) {
+  const resultat = await interrogerPulseScore(
+    `/results?sport=soccer&league=${nomLigue}&page=${page}&limit=${limite}`
+  );
+
+  if (
+    !resultat.succes ||
+    !Array.isArray(resultat.reponse?.results)
+  ) {
+    return res.status(502).json({
+      succes: false,
+      erreur: 'Une page de résultats n’a pas pu être récupérée.',
+      page_en_echec: page,
+      pages_recues: pagesRecues,
+      evenements_recus: evenements.length,
+      total_annonce: totalAnnonce
+    });
+  }
+
+  evenements.push(...resultat.reponse.results);
+  pagesRecues.push(page);
       }
-    }
+      
 
     const filtres = evenements.filter(e =>
       e &&

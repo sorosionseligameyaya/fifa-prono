@@ -658,23 +658,34 @@ app.get('/api/diagnostic-pulsescore', async (req, res) => {
   }
 });
 // =====================================
-// DIAGNOSTIC DETAIL D'UN MATCH
+// DIAGNOSTIC PREMATCH ET RESULTATS
 // =====================================
 
 app.get('/api/diagnostic-evenement/:id', async (req, res) => {
   try {
-    const evenement = await recupererDetailEvenement(req.params.id);
+    const id = String(req.params.id);
+
+    if (!/^\d+$/.test(id)) {
+      return res.status(400).json({
+        succes: false,
+        erreur: 'Identifiant invalide.'
+      });
+    }
+
+    const prematch = await interrogerPulseScore(
+      '/soccer/events/' + encodeURIComponent(id)
+    );
+
+    const resultats = await interrogerPulseScore(
+      '/results/events/' + encodeURIComponent(id)
+    );
 
     res.json({
       succes: true,
-      id: req.params.id,
-      championnat: evenement.league,
-      domicile: evenement.home,
-      exterieur: evenement.away,
-      format: evenement.format,
-      isVirtual: evenement.isVirtual,
-      champs_disponibles: Object.keys(evenement),
-      evenement_brut: evenement
+      id: id,
+      diagnostic: 'Comparaison PulseScore',
+      prematch: prematch,
+      resultats: resultats
     });
 
   } catch (error) {

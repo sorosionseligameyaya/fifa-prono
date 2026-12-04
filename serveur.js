@@ -1328,6 +1328,55 @@ async function recupererDetailEvenement(id) {
   return evenement;
 }   
 // =====================================
+// ANALYSE D'UN MATCH PAR IDENTIFIANT
+// =====================================
+
+app.get('/api/analyse-match/:id', async (req, res) => {
+  try {
+    const evenement = await recupererDetailEvenement(req.params.id);
+
+    const domicile = extraireEquipe(evenement, 'domicile');
+    const exterieur = extraireEquipe(evenement, 'exterieur');
+    const championnat = extraireChampionnat(evenement);
+
+    if (!domicile || !exterieur || !championnat) {
+      return res.status(422).json({
+        succes: false,
+        erreur: 'Informations du match incomplètes.',
+        domicile,
+        exterieur,
+        championnat
+      });
+    }
+
+    const identification = identifierCategorie(evenement);
+
+    res.json({
+      succes: true,
+      analyse: 'Identification du match',
+      source: 'PulseScore',
+      match: {
+        id: String(req.params.id),
+        domicile,
+        exterieur,
+        championnat,
+        categorie: identification.categorie,
+        identification_format: identification.niveau
+      },
+      statistiques_disponibles: false,
+      message: 'Identification réussie. Les statistiques historiques de cette compétition restent à vérifier.'
+    });
+
+  } catch (error) {
+    console.error('Erreur analyse match :', error.message);
+
+    res.status(502).json({
+      succes: false,
+      erreur: error.message
+    });
+  }
+});
+// =====================================
 // ERREUR 404
 // =====================================
 

@@ -1319,8 +1319,13 @@ async function recupererDetailEvenement(id) {
   }
 
   const resultat = await response.json();
-  const evenement = resultat.data ?? resultat;
 
+console.log(
+  'REPONSE BRUTE DETAIL PULSESCORE :',
+  JSON.stringify(resultat, null, 2)
+);
+
+const evenement = resultat.data ?? resultat;
   if (!evenement || typeof evenement !== 'object') {
     throw new Error('Détails du match introuvables.');
   }

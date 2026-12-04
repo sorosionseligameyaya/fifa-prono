@@ -753,7 +753,25 @@ app.get('/api/diagnostic-fifa23', async (req, res) => {
     });
   }
 });
+app.get('/api/diagnostic-ligues-resultats', async (req, res) => {
+  try {
+    const resultat = await interrogerPulseScore(
+      '/results/leagues?sport=soccer'
+    );
 
+    res.json({
+      succes: resultat.succes,
+      statut_http: resultat.statut_http,
+      reponse: resultat.reponse
+    });
+
+  } catch (error) {
+    res.status(503).json({
+      succes: false,
+      erreur: error.message
+    });
+  }
+});
 // =====================================
 // ERREUR 404
 // =====================================

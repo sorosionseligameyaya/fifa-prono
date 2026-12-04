@@ -1129,7 +1129,82 @@ for (let page = 2; page <= totalPages; page++) {
     });
   }
 });
-          
+   
+app.get('/api/analyse-fifa23', async (req, res) => {
+  try {
+    const equipe1 = String(req.query.equipe1 || '').trim();
+    const equipe2 = String(req.query.equipe2 || '').trim();
+
+    if (!equipe1 || !equipe2) {
+      return res.status(400).json({
+        succes: false,
+        erreur: 'Indique equipe1 et equipe2.',
+        exemple: '/api/analyse-fifa23?equipe1=PSG%20(Revs)&equipe2=Italy%20(Leon)'
+      });
+    }
+
+    const url = 'https://fifa-prono.onrender.com/api/statistiques-fifa23';
+    const response = await fetch(url);
+    const donnees = await response.json();
+
+    if (!response.ok || !donnees.succes) {
+      return res.status(502).json({
+        succes: false,
+        erreur: 'Impossible de récupérer les statistiques historiques.'
+      });
+    }
+
+    const trouverEquipe = nom =>
+      donnees.statistiques.find(
+        e => e.equipe.toLowerCase() === nom.toLowerCase()
+      );
+
+    const a = trouverEquipe(equipe1);
+    const b = trouverEquipe(equipe2);
+
+    if (!a || !b) {
+      return res.status(404).json({
+        succes: false,
+        erreur: 'Une ou deux équipes sont introuvables.',
+        equipes_disponibles: donnees.statistiques.map(e => e.equipe)
+      });
+    }
+
+    const avantage = {
+      victoires: a.taux_victoires > b.taux_victoires
+        ? equipe1
+        : a.taux_victoires < b.taux_victoires
+          ? equipe2 : 'Égalité',
+
+      attaque: a.moyenne_buts_marques > b.moyenne_buts_marques
+        ? equipe1
+        : a.moyenne_buts_marques < b.moyenne_buts_marques
+          ? equipe2 : 'Égalité',
+
+      defense: a.moyenne_buts_encaisses < b.moyenne_buts_encaisses
+        ? equipe1
+        : a.moyenne_buts_encaisses > b.moyenne_buts_encaisses
+          ? equipe2 : 'Égalité'
+    };
+
+    res.json({
+      succes: true,
+      analyse: 'Comparaison historique FIFA 23',
+      source: 'PulseScore',
+      equipe1: a,
+      equipe2: b,
+      avantages: avantage,
+      avertissement: 'Comparaison basée sur les résultats historiques. Ce ne sont pas des probabilités garanties pour le prochain match.'
+    });
+
+  } catch (error) {
+    res.status(503).json({
+      succes: false,
+      erreur: error.message
+    });
+  }
+});
+    
 // =====================================
 // ERREUR 404
 // =====================================

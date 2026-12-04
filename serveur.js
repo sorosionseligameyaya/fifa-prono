@@ -1187,6 +1187,30 @@ app.get('/api/analyse-fifa23', async (req, res) => {
           ? equipe2 : 'Égalité'
     };
 
+const butsAttendusEquipe1 = Number(
+  ((a.moyenne_buts_marques + b.moyenne_buts_encaisses) / 2).toFixed(2)
+);
+
+const butsAttendusEquipe2 = Number(
+  ((b.moyenne_buts_marques + a.moyenne_buts_encaisses) / 2).toFixed(2)
+);
+
+const totalButsAttendus = Number(
+  (butsAttendusEquipe1 + butsAttendusEquipe2).toFixed(2)
+);
+
+function evaluerFiabilite(matchs) {
+  if (matchs >= 15) return 'Bonne base historique';
+  if (matchs >= 10) return 'Base moyenne';
+  return 'Données limitées';
+}
+
+const fiabilite = {
+  equipe1: evaluerFiabilite(a.matchs),
+  equipe2: evaluerFiabilite(b.matchs),
+  nombre_matchs_total: a.matchs + b.matchs
+};
+      
     res.json({
       succes: true,
       analyse: 'Comparaison historique FIFA 23',

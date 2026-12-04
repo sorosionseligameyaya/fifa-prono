@@ -1129,8 +1129,8 @@ for (let page = 2; page <= totalPages; page++) {
     });
   }
 });
-   
 
+  
 app.get('/api/analyse-fifa23', async (req, res) => {
   try {
     const equipe1 = String(req.query.equipe1 || '').trim();
@@ -1139,20 +1139,24 @@ app.get('/api/analyse-fifa23', async (req, res) => {
     if (!equipe1 || !equipe2) {
       return res.status(400).json({
         succes: false,
-        erreur: 'Indique equipe1 et equipe2.',
-        exemple: '/api/analyse-fifa23?equipe1=PSG%20(Revs)&equipe2=Italy%20(Leon)'
+        erreur: 'Indique equipe1 et equipe2.'
       });
     }
 
-    const url = 'https://fifa-prono.onrender.com/api/statistiques-fifa23';
+    const url =
+      'https://fifa-prono.onrender.com/api/statistiques-fifa23';
+
     const response = await fetch(url);
     const donnees = await response.json();
 
-    if (!response.ok || !donnees.succes ||
-        !Array.isArray(donnees.statistiques)) {
+    if (
+      !response.ok ||
+      !donnees.succes ||
+      !Array.isArray(donnees.statistiques)
+    ) {
       return res.status(502).json({
         succes: false,
-        erreur: 'Impossible de récupérer les statistiques historiques.'
+        erreur: 'Statistiques historiques indisponibles.'
       });
     }
 
@@ -1167,76 +1171,98 @@ app.get('/api/analyse-fifa23', async (req, res) => {
     if (!a || !b) {
       return res.status(404).json({
         succes: false,
-        erreur: 'Une ou deux équipes sont introuvables.',
-        equipes_disponibles: donnees.statistiques.map(e => e.equipe)
+        erreur: 'Équipe introuvable.',
+        equipes_disponibles:
+          donnees.statistiques.map(e => e.equipe)
       });
     }
 
-    const avantage = {
-      victoires: a.taux_victoires > b.taux_victoires
-        ? equipe1
-        : a.taux_victoires < b.taux_victoires
-          ? equipe2 : 'Égalité',
+    const moyenne = (x, y) =>
+      Number(((x + y) / 2).toFixed(1));
 
-      attaque: a.moyenne_buts_marques > b.moyenne_buts_marques
-        ? equipe1
-        : a.moyenne_buts_marques < b.moyenne_buts_marques
-          ? equipe2 : 'Égalité',
-
-      defense: a.moyenne_buts_encaisses < b.moyenne_buts_encaisses
-        ? equipe1
-        : a.moyenne_buts_encaisses > b.moyenne_buts_encaisses
-          ? equipe2 : 'Égalité'
-    };
-
-    // Estimation indicative des buts attendus
-    const butsAttendusEquipe1 = Number(
+    const buts1 = Number(
       ((a.moyenne_buts_marques +
         b.moyenne_buts_encaisses) / 2).toFixed(2)
     );
 
-    const butsAttendusEquipe2 = Number(
+    const buts2 = Number(
       ((b.moyenne_buts_marques +
         a.moyenne_buts_encaisses) / 2).toFixed(2)
     );
 
-    const totalButsAttendus = Number(
-      (butsAttendusEquipe1 + butsAttendusEquipe2).toFixed(2)
-    );
+    const totalButs = Number((buts1 + buts2).toFixed(2));
 
-    // Fiabilité basée uniquement sur le nombre de matchs
-    function evaluerFiabilite(nombreMatchs) {
-      if (nombreMatchs >= 15) return 'Bonne base historique';
-      if (nombreMatchs >= 10) return 'Base moyenne';
+    const tendances = {
+      plus_de_1_5: moyenne(
+        a.taux_plus_de_1_5,
+        b.taux_plus_de_1_5
+      ),
+      plus_de_2_5: moyenne(
+        a.taux_plus_de_2_5,
+        b.taux_plus_de_2_5
+      ),
+      btts: moyenne(
+        a.taux_btts,
+        b.taux_btts
+      )
+    };
+
+    function fiabilite(matchs) {
+      if (matchs >= 15) return 'Bonne base historique';
+      if (matchs >= 10) return 'Base moyenne';
       return 'Données limitées';
     }
 
-    const fiabilite = {
-      equipe1: evaluerFiabilite(a.matchs),
-      equipe2: evaluerFiabilite(b.matchs),
-      nombre_matchs_total: a.matchs + b.matchs
+    const avantages = {
+      victoires:
+        a.taux_victoires > b.taux_victoires
+          ? equipe1
+          : a.taux_victoires < b.taux_victoires
+            ? equipe2 : 'Égalité',
+
+      attaque:
+        a.moyenne_buts_marques >
+        b.moyenne_buts_marques
+          ? equipe1
+          : a.moyenne_buts_marques <
+            b.moyenne_buts_marques
+            ? equipe2 : 'Égalité',
+
+      defense:
+        a.moyenne_buts_encaisses <
+        b.moyenne_buts_encaisses
+          ? equipe1
+          : a.moyenne_buts_encaisses >
+            b.moyenne_buts_encaisses
+            ? equipe2 : 'Égalité'
     };
 
     res.json({
       succes: true,
-      analyse: 'Comparaison historique FIFA 23',
+      analyse: 'Analyse statistique FIFA 23',
       source: 'PulseScore',
 
       equipe1: a,
       equipe2: b,
 
-      avantages: avantage,
+      avantages,
 
       buts_attendus: {
-        equipe1: butsAttendusEquipe1,
-        equipe2: butsAttendusEquipe2,
-        total: totalButsAttendus
+        equipe1: buts1,
+        equipe2: buts2,
+        total: totalButs
       },
 
-      fiabilite: fiabilite,
+      tendances_historiques: tendances,
+
+      fiabilite: {
+        equipe1: fiabilite(a.matchs),
+        equipe2: fiabilite(b.matchs),
+        nombre_matchs_total: a.matchs + b.matchs
+      },
 
       avertissement:
-        'Les buts attendus sont une moyenne indicative basée sur les statistiques historiques. La fiabilité dépend du nombre de matchs disponibles. Aucune probabilité ni garantie de résultat.'
+        'Les tendances sont des moyennes historiques des deux équipes. Elles ne représentent pas des probabilités garanties pour cette confrontation.'
     });
 
   } catch (error) {
@@ -1246,7 +1272,7 @@ app.get('/api/analyse-fifa23', async (req, res) => {
     });
   }
 });
-      
+
     
 // =====================================
 // ERREUR 404

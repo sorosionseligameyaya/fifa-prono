@@ -26,7 +26,7 @@ const CATEGORIES = [
 ];
 
 const CACHE_MS = 45000;
-const DELAI_API_MS = 1200;
+const DELAI_API_MS = 5000;
 
 const etat = {
   nom: 'FIFA PRONO',

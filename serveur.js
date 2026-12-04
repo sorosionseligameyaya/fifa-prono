@@ -903,6 +903,32 @@ app.get('/api/test-statut-fifa23', async (req, res) => {
   }
 });
 
+app.get('/api/test-anciens-fifa23', async (req, res) => {
+  try {
+    const resultat = await interrogerPulseScore(
+      '/results?sport=soccer&league=FIFA%2023.%20Volta%20daily%20league&page=5&limit=20'
+    );
+
+    const donnees = resultat.reponse?.results || [];
+
+    res.json({
+      succes: resultat.succes,
+      statut_http: resultat.statut_http,
+      diagnostic: 'Anciens événements FIFA 23',
+      total: resultat.reponse?.total ?? null,
+      page: resultat.reponse?.page ?? null,
+      nombre: donnees.length,
+      matchs: donnees
+    });
+
+  } catch (error) {
+    res.status(503).json({
+      succes: false,
+      erreur: error.message
+    });
+  }
+});
+
 // =====================================
 // ERREUR 404
 // =====================================

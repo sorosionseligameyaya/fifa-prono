@@ -635,6 +635,59 @@ app.use((error, req, res, next) => {
   });
 });
 
+ // =====================================
+ // DETAILS D'UN MATCH PULSESCORE
+ // =====================================
+
+async function recupererDetailEvenement(id) {
+  const key = process.env.PULSESCORE_API_KEY;
+
+  if (!key) {
+    throw new Error('Clé PulseScore absente.');
+  }
+
+  if (!/^\d+$/.test(String(id))) {
+    throw new Error('Identifiant de match invalide.');
+  }
+
+  const attente = DELAI_API_MS -
+    (Date.now() - dernierAppelAPI);
+
+  if (attente > 0) {
+    await attendre(attente);
+  }
+
+  dernierAppelAPI = Date.now();
+
+  const url = API_BASE +
+    '/soccer/events/' + encodeURIComponent(id);
+
+  const response = await fetch(url, {
+    method: 'GET',
+    headers: {
+      'X-Secret': key,
+      'Accept': 'application/json'
+    },
+    signal: AbortSignal.timeout(20000)
+  });
+
+  if (!response.ok) {
+    throw new Error(
+      'PulseScore HTTP ' + response.status
+    );
+  }
+
+  const resultat = await response.json();
+
+  const evenement = resultat.data ?? resultat;
+
+  if (!evenement || typeof evenement !== 'object') {
+    throw new Error('Détails du match introuvables.');
+  }
+
+  return evenement;
+             }
+
 // =====================================
 // DEMARRAGE
 // =====================================

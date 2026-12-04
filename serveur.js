@@ -952,10 +952,8 @@ app.get('/api/statistiques-fifa23', async (req, res) => {
     }
 
     const contenu = premierePage.reponse;
-    const totalPages = Math.min(
-      Number(contenu?.totalPages) || 1,
-      10
-    );
+    const totalPages = Number(contenu?.totalPages) ||
+  Math.ceil((Number(contenu?.total) || 20) / 20);
 
     let evenements = Array.isArray(contenu?.results)
       ? [...contenu.results]

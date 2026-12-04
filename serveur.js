@@ -827,6 +827,35 @@ app.get('/api/recherche-ligues-fifa', async (req, res) => {
   }
 });
 
+app.get('/api/diagnostic-fifa23-final', async (req, res) => {
+  try {
+    const ligue = encodeURIComponent('FIFA 23. Volta daily league');
+
+    const resultat = await interrogerPulseScore(
+      `/results?sport=soccer&league=${ligue}&page=1&limit=20`
+    );
+
+    const contenu = resultat.reponse;
+    const donnees = contenu?.results;
+
+    res.json({
+      succes: resultat.succes,
+      diagnostic: 'Résultats FIFA 23',
+      statut_http: resultat.statut_http,
+      total: contenu?.total ?? null,
+      nombre_donnees: Array.isArray(donnees) ? donnees.length : 0,
+      matchs: Array.isArray(donnees) ? donnees : [],
+      erreur: resultat.succes ? null : contenu
+    });
+
+  } catch (error) {
+    res.status(503).json({
+      succes: false,
+      erreur: error.message
+    });
+  }
+});
+  
 // =====================================
 // ERREUR 404
 // =====================================

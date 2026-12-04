@@ -699,7 +699,7 @@ app.get('/api/diagnostic-resultats', async (req, res) => {
     );
 
     const contenu = resultat.reponse;
-    const donnees = contenu?.data;
+    const donnees = contenu?.results;
 
     res.json({
       succes: resultat.succes,

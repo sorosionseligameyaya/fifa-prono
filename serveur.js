@@ -1010,6 +1010,181 @@ async function recupererDetailEvenement(id) {
 // DEMARRAGE
 // =====================================
 
+// =====================================
+// HISTORIQUE ET STATISTIQUES FIFA 23
+// =====================================
+
+app.get('/api/statistiques-fifa23', async (req, res) => {
+  try {
+    const nomLigue = encodeURIComponent(
+      'FIFA 23. Volta daily league'
+    );
+
+    const premierePage = await interrogerPulseScore(
+      `/results?sport=soccer&league=${nomLigue}&page=1&limit=50`
+    );
+
+    if (!premierePage.succes) {
+      return res.status(502).json({
+        succes: false,
+        erreur: 'Impossible de récupérer les résultats FIFA 23.',
+        details: premierePage.reponse
+      });
+    }
+
+    const contenu = premierePage.reponse;
+    const totalPages = Math.min(
+      Number(contenu?.totalPages) || 1,
+      10
+    );
+
+    let evenements = Array.isArray(contenu?.results)
+      ? [...contenu.results]
+      : [];
+
+    for (let page = 2; page <= totalPages; page++) {
+      const resultat = await interrogerPulseScore(
+        `/results?sport=soccer&league=${nomLigue}&page=${page}&limit=50`
+      );
+
+      if (
+        resultat.succes &&
+        Array.isArray(resultat.reponse?.results)
+      ) {
+        evenements.push(...resultat.reponse.results);
+      }
+    }
+
+    // Ne conserver que les événements FIFA 23 virtuels
+    const filtres = evenements.filter(e =>
+      e &&
+      e.isVirtual === true &&
+      e.format?.kind === 'esports' &&
+      e.league === 'FIFA 23. Volta daily league' &&
+      /^\d+$/.test(String(e.score?.home)) &&
+      /^\d+$/.test(String(e.score?.away))
+    );
+
+    const uniques = new Map();
+
+    for (const e of filtres) {
+      uniques.set(String(e.eventId), e);
+    }
+
+    const matchsHistoriques = Array.from(uniques.values());
+
+    const equipes = {};
+
+    function creerEquipe(nom) {
+      if (!equipes[nom]) {
+        equipes[nom] = {
+          equipe: nom,
+          matchs: 0,
+          victoires: 0,
+          nuls: 0,
+          defaites: 0,
+          buts_marques: 0,
+          buts_encaisses: 0,
+          plus_de_1_5: 0,
+          plus_de_2_5: 0,
+          btts_oui: 0
+        };
+      }
+
+      return equipes[nom];
+    }
+
+    for (const match of matchsHistoriques) {
+      const domicile = match.home;
+      const exterieur = match.away;
+      const butsDomicile = Number(match.score.home);
+      const butsExterieur = Number(match.score.away);
+
+      const equipeDomicile = creerEquipe(domicile);
+      const equipeExterieure = creerEquipe(exterieur);
+
+      equipeDomicile.matchs++;
+      equipeExterieure.matchs++;
+
+      equipeDomicile.buts_marques += butsDomicile;
+      equipeDomicile.buts_encaisses += butsExterieur;
+
+      equipeExterieure.buts_marques += butsExterieur;
+      equipeExterieure.buts_encaisses += butsDomicile;
+
+      if (butsDomicile > butsExterieur) {
+        equipeDomicile.victoires++;
+        equipeExterieure.defaites++;
+      } else if (butsDomicile < butsExterieur) {
+        equipeExterieure.victoires++;
+        equipeDomicile.defaites++;
+      } else {
+        equipeDomicile.nuls++;
+        equipeExterieure.nuls++;
+      }
+
+      const totalButs = butsDomicile + butsExterieur;
+
+      if (totalButs >= 2) {
+        equipeDomicile.plus_de_1_5++;
+        equipeExterieure.plus_de_1_5++;
+      }
+
+      if (totalButs >= 3) {
+        equipeDomicile.plus_de_2_5++;
+        equipeExterieure.plus_de_2_5++;
+      }
+
+      if (butsDomicile > 0 && butsExterieur > 0) {
+        equipeDomicile.btts_oui++;
+        equipeExterieure.btts_oui++;
+      }
+    }
+
+    const statistiques = Object.values(equipes).map(e => ({
+      ...e,
+      moyenne_buts_marques: Number(
+        (e.buts_marques / e.matchs).toFixed(2)
+      ),
+      moyenne_buts_encaisses: Number(
+        (e.buts_encaisses / e.matchs).toFixed(2)
+      ),
+      taux_victoires: Number(
+        (100 * e.victoires / e.matchs).toFixed(1)
+      ),
+      taux_plus_de_1_5: Number(
+        (100 * e.plus_de_1_5 / e.matchs).toFixed(1)
+      ),
+      taux_plus_de_2_5: Number(
+        (100 * e.plus_de_2_5 / e.matchs).toFixed(1)
+      ),
+      taux_btts: Number(
+        (100 * e.btts_oui / e.matchs).toFixed(1)
+      )
+    }));
+
+    res.json({
+      succes: true,
+      diagnostic: 'Statistiques historiques FIFA 23',
+      source: 'PulseScore',
+      ligue: 'FIFA 23. Volta daily league',
+      pages_parcourues: totalPages,
+      total_evenements_recus: evenements.length,
+      total_matchs_exploites: matchsHistoriques.length,
+      total_equipes: statistiques.length,
+      avertissement:
+        'Les données proviennent de l’archive /results. Le statut final individuel n’est pas exposé explicitement dans les événements.',
+      statistiques
+    });
+
+  } catch (error) {
+    res.status(503).json({
+      succes: false,
+      erreur: error.message
+    });
+  }
+});
+        
 app.listen(PORT, '0.0.0.0', () => {
   console.log(
     'FIFA PRONO V3 démarré sur le port ' + PORT

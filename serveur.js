@@ -1,4 +1,4 @@
- 
+
 'use strict';
 
 const express = require('express');
@@ -13,7 +13,7 @@ app.use(express.json({ limit: '100kb' }));
 app.use(express.static(path.join(__dirname, 'public')));
 
 // =====================================
-// CONFIGURATION FIFA PRONO V2
+// FIFA PRONO V3
 // =====================================
 
 const API_BASE = 'https://api.pulsescore.net/api/onexbet';
@@ -25,25 +25,24 @@ const CATEGORIES = [
   'Autres championnats virtuels'
 ];
 
+const CACHE_MS = 45000;
+const DELAI_API_MS = 1200;
+
 const etat = {
   nom: 'FIFA PRONO',
-  version: '2.0.0',
+  version: '3.0.0',
   source: 'PulseScore',
-  sourceConfiguree: Boolean(process.env.PULSESCORE_API_KEY),
   donneesVerifiees: false,
   matchsAnalyses: 0,
+  totalSource: 0,
   dernierControle: null,
   derniereErreur: null
 };
 
-// Stockage temporaire
 let matchs = [];
 let dernierChargement = 0;
 let dernierAppelAPI = 0;
 let chargementEnCours = null;
-
-const CACHE_MS = 45000;
-const DELAI_API_MS = 1100;
 
 // =====================================
 // OUTILS
@@ -57,84 +56,180 @@ function texte(valeur) {
   return typeof valeur === 'string' ? valeur.trim() : '';
 }
 
+function premierTexte(...valeurs) {
+  for (const valeur of valeurs) {
+    if (typeof valeur === 'string' && valeur.trim()) {
+      return valeur.trim();
+    }
+  }
+  return '';
+}
+
+function extraireChampionnat(e) {
+  return premierTexte(
+    e.league,
+    e.leagueName,
+    e.tournament,
+    e.competition,
+    e.championship
+  );
+}
+
+function extraireEquipe(e, cote) {
+  if (cote === 'domicile') {
+    return premierTexte(
+      e.home,
+      e.homeTeam,
+      e.team1,
+      e.player1
+    );
+  }
+
+  return premierTexte(
+    e.away,
+    e.awayTeam,
+    e.team2,
+    e.player2
+  );
+}
+
+// =====================================
+// IDENTIFICATION DU FORMAT
+// =====================================
+
 function identifierCategorie(e) {
-  const championnat = texte(
-    e.league || e.leagueName || e.tournament
-  ).toLowerCase();
+  const championnat = extraireChampionnat(e);
 
-  const format = JSON.stringify(e.format || {}).toLowerCase();
+  const format = e.format &&
+    typeof e.format === 'object'
+      ? e.format
+      : {};
 
-  const infos = [
+  const informations = [
     championnat,
     texte(e.home),
     texte(e.away),
-    format
+    texte(format.name),
+    texte(format.title),
+    texte(format.kind),
+    texte(format.mode),
+    texte(format.description)
   ].join(' ').toLowerCase();
 
-  if (
-    /3\s*x\s*3|3v3|3 vs 3|3x3/.test(infos)
-  ) return 'FIFA 3x3';
+  // On exige une indication explicite du format.
+  if (/(?:fifa\s*)?3\s*(?:x|v|vs)\s*3|3x3/.test(informations)) {
+    return {
+      categorie: 'FIFA 3x3',
+      niveau: 'EXPLICITE'
+    };
+  }
 
-  if (
-    /2\s*x\s*4|2v4|2 vs 4|2x4/.test(infos)
-  ) return 'FIFA 2x4';
+  if (/(?:fifa\s*)?2\s*(?:x|v|vs)\s*4|2x4/.test(informations)) {
+    return {
+      categorie: 'FIFA 2x4',
+      niveau: 'EXPLICITE'
+    };
+  }
 
-  if (
-    /4\s*x\s*4|4v4|4 vs 4|4x4/.test(infos)
-  ) return 'FIFA 4x4';
+  if (/(?:fifa\s*)?4\s*(?:x|v|vs)\s*4|4x4/.test(informations)) {
+    return {
+      categorie: 'FIFA 4x4',
+      niveau: 'EXPLICITE'
+    };
+  }
 
-  return 'Autres championnats virtuels';
+  return {
+    categorie: 'Autres championnats virtuels',
+    niveau: 'NON_IDENTIFIE'
+  };
 }
 
-function estVirtuel(e) {
-  const championnat = texte(
-    e.league || e.leagueName || e.tournament
-  ).toLowerCase();
+// =====================================
+// DETECTION DES MATCHS VIRTUELS
+// =====================================
 
-  const format = e.format || {};
+function estVirtuel(e) {
+  const championnat = extraireChampionnat(e);
+
+  const format = e.format &&
+    typeof e.format === 'object'
+      ? e.format
+      : {};
+
+  const informations = [
+    championnat,
+    texte(e.home),
+    texte(e.away),
+    texte(format.kind)
+  ].join(' ');
 
   return (
     e.isVirtual === true ||
+    e.isEsports === true ||
     format.kind === 'esports' ||
-    /esports|e-sports|virtual|cyber football|fifa|fc 2[0-9]/i
-      .test(championnat)
+    format.kind === 'simulated' ||
+    /esports|e-sports|virtual|cyber football|fifa|fc\s*2[0-9]/i
+      .test(informations)
   );
 }
 
+// =====================================
+// NORMALISATION
+// =====================================
+
 function normaliserMatch(e) {
-  const championnat = texte(
-    e.league || e.leagueName || e.tournament
-  );
+  const championnat = extraireChampionnat(e);
 
-  const domicile = texte(e.home);
-  const exterieur = texte(e.away);
+  const domicile = extraireEquipe(e, 'domicile');
+  const exterieur = extraireEquipe(e, 'exterieur');
 
-  if (!domicile || !exterieur) return null;
+  if (!domicile || !exterieur) {
+    return null;
+  }
+
+  const identification = identifierCategorie(e);
 
   return {
-    id: String(e.eventId ?? e.id ?? ''),
+    id: String(
+      e.eventId ??
+      e.id ??
+      ''
+    ),
+
     domicile,
     exterieur,
     championnat,
-    virtuel: true,
-    categorie: identifierCategorie(e),
+
+    categorie: identification.categorie,
+    identification_format: identification.niveau,
+
     format: e.format || null,
-    date: e.startTime || e.startDate ||
-      e.date || e.time || null,
+
+    date:
+      e.startTime ??
+      e.startDate ??
+      e.date ??
+      e.time ??
+      null,
+
     statut: 'A_VERIFIER',
+    resultat_verifie: false,
+
     source: 'PulseScore'
   };
 }
 
 // =====================================
-// CONNEXION PULSESCORE
+// APPEL PULSESCORE
 // =====================================
 
 async function recupererEvenements() {
   const key = process.env.PULSESCORE_API_KEY;
 
   if (!key) {
-    throw new Error('Clé PULSESCORE_API_KEY absente.');
+    throw new Error(
+      'Clé PULSESCORE_API_KEY absente.'
+    );
   }
 
   const attente = DELAI_API_MS -
@@ -146,8 +241,8 @@ async function recupererEvenements() {
 
   dernierAppelAPI = Date.now();
 
-  const url = API_BASE +
-    '/soccer/events?page=1&limit=100';
+  const url =
+    API_BASE + '/soccer/events?page=1&limit=100';
 
   const response = await fetch(url, {
     method: 'GET',
@@ -175,7 +270,7 @@ async function recupererEvenements() {
 
   if (!Array.isArray(data.events)) {
     throw new Error(
-      'Format de réponse PulseScore non reconnu.'
+      'Réponse PulseScore non reconnue.'
     );
   }
 
@@ -186,7 +281,7 @@ async function recupererEvenements() {
 }
 
 // =====================================
-// ACTUALISATION DES MATCHS
+// ACTUALISATION
 // =====================================
 
 async function actualiserMatchs(force = false) {
@@ -221,17 +316,18 @@ async function actualiserMatchs(force = false) {
 
       matchs = Array.from(uniques.values());
 
-      dernierChargement = Date.now();
-
       etat.donneesVerifiees = true;
       etat.matchsAnalyses = matchs.length;
+      etat.totalSource = resultat.totalSource;
       etat.dernierControle = new Date().toISOString();
       etat.derniereErreur = null;
 
+      dernierChargement = Date.now();
+
       console.log(
-        'FIFA PRONO : ' + matchs.length +
-        ' matchs virtuels récupérés sur ' +
-        resultat.totalSource + ' événements.'
+        'FIFA PRONO V3 : ' +
+        matchs.length +
+        ' matchs virtuels récupérés.'
       );
 
       return matchs;
@@ -240,7 +336,7 @@ async function actualiserMatchs(force = false) {
       etat.derniereErreur = error.message;
 
       console.error(
-        'Erreur actualisation :',
+        'Erreur PulseScore :',
         error.message
       );
 
@@ -259,28 +355,26 @@ async function actualiserMatchs(force = false) {
 // =====================================
 
 app.get('/', (req, res) => {
-  res.json({
-    succes: true,
-    message: 'FIFA PRONO fonctionne.',
-    version: etat.version
-  });
+  res.sendFile(
+    path.join(__dirname, 'public', 'index.html')
+  );
 });
 
 // =====================================
-// SANTE DU SERVEUR
+// SANTE
 // =====================================
 
 app.get('/health', (req, res) => {
   res.json({
     succes: true,
     serveur: 'ACTIF',
-    stockage: 'MEMOIRE',
+    version: etat.version,
     date: new Date().toISOString()
   });
 });
 
 // =====================================
-// STATUT DU MOTEUR
+// STATUT
 // =====================================
 
 app.get('/api/statut', (req, res) => {
@@ -289,54 +383,71 @@ app.get('/api/statut', (req, res) => {
     projet: etat.nom,
     version: etat.version,
     source: etat.source,
+
     source_configuree: Boolean(
       process.env.PULSESCORE_API_KEY
     ),
+
     donnees_verifiees: etat.donneesVerifiees,
     total_matchs: matchs.length,
+    total_source: etat.totalSource,
+
     dernier_controle: etat.dernierControle,
     derniere_erreur: etat.derniereErreur,
+
     categories: CATEGORIES
   });
 });
 
 // =====================================
-// CATEGORIES
+// CATEGORIES ET COMPTEURS
 // =====================================
 
 app.get('/api/categories', (req, res) => {
+  const compteurs = {};
+
+  for (const categorie of CATEGORIES) {
+    compteurs[categorie] = matchs.filter(
+      m => m.categorie === categorie
+    ).length;
+  }
+
   res.json({
     succes: true,
-    categories: CATEGORIES
+    categories: CATEGORIES,
+    compteurs
   });
 });
 
 // =====================================
-// LISTE DES MATCHS
+// MATCHS
 // =====================================
 
 app.get('/api/matchs', async (req, res) => {
   try {
     await actualiserMatchs();
 
-    const categorie = req.query.categorie;
+    const categorie = texte(req.query.categorie);
 
     let liste = matchs;
 
     if (categorie) {
       liste = liste.filter(
         m => m.categorie.toLowerCase() ===
-          String(categorie).toLowerCase()
+          categorie.toLowerCase()
       );
     }
 
     res.json({
       succes: true,
       version: etat.version,
-      source: 'PulseScore',
+      source: etat.source,
+
       total: liste.length,
       total_virtuels: matchs.length,
+
       matchs: liste,
+
       dernier_controle: etat.dernierControle
     });
 
@@ -345,6 +456,47 @@ app.get('/api/matchs', async (req, res) => {
       succes: false,
       total: matchs.length,
       matchs,
+      erreur: error.message
+    });
+  }
+});
+
+// =====================================
+// DIAGNOSTIC DES FORMATS
+// =====================================
+
+app.get('/api/diagnostic-formats', async (req, res) => {
+  try {
+    await actualiserMatchs();
+
+    const compteurs = {};
+
+    for (const categorie of CATEGORIES) {
+      compteurs[categorie] = matchs.filter(
+        m => m.categorie === categorie
+      ).length;
+    }
+
+    const nonIdentifies = matchs.filter(
+      m => m.identification_format === 'NON_IDENTIFIE'
+    );
+
+    res.json({
+      succes: true,
+      version: etat.version,
+      total_matchs: matchs.length,
+      compteurs,
+      total_formats_non_identifies: nonIdentifies.length,
+
+      exemples_non_identifies: nonIdentifies.slice(0, 20),
+
+      remarque:
+        'Un format est classé uniquement si une indication explicite existe dans les données reçues.'
+    });
+
+  } catch (error) {
+    res.status(503).json({
+      succes: false,
       erreur: error.message
     });
   }
@@ -382,10 +534,11 @@ app.get('/api/actualiser', async (req, res) => {
 app.get('/api/pronostics', (req, res) => {
   res.json({
     succes: true,
+    version: etat.version,
     total: 0,
     pronostics: [],
     message:
-      'Le moteur attend des statistiques historiques vérifiées.'
+      'En attente de résultats historiques vérifiés.'
   });
 });
 
@@ -396,6 +549,7 @@ app.get('/api/pronostics', (req, res) => {
 app.get('/api/analyses', (req, res) => {
   res.json({
     succes: true,
+    version: etat.version,
     total: 0,
     analyses: [],
     message:
@@ -415,7 +569,8 @@ app.get('/api/historique', (req, res) => {
     perdus: 0,
     en_attente: 0,
     historique: [],
-    message: 'Aucun pronostic vérifié enregistré.'
+    message:
+      'Aucun pronostic vérifié enregistré.'
   });
 });
 
@@ -434,19 +589,23 @@ app.get('/api/diagnostic-pulsescore', async (req, res) => {
 
     res.json({
       succes: true,
-      diagnostic: 'PulseScore FIFA PRONO V2',
+      diagnostic: 'PulseScore FIFA PRONO V3',
+
       statut_http: 200,
       total_source: resultat.totalSource,
       evenements_recus: resultat.evenements.length,
+
       matchs_virtuels_detectes: virtuels.length,
-      exemples: virtuels.slice(0, 15),
+
+      exemples: virtuels.slice(0, 20),
+
       categories: CATEGORIES
     });
 
   } catch (error) {
     res.status(503).json({
       succes: false,
-      diagnostic: 'PulseScore FIFA PRONO V2',
+      diagnostic: 'PulseScore FIFA PRONO V3',
       erreur: error.message
     });
   }
@@ -482,7 +641,7 @@ app.use((error, req, res, next) => {
 
 app.listen(PORT, '0.0.0.0', () => {
   console.log(
-    'FIFA PRONO V2 démarré sur le port ' + PORT
+    'FIFA PRONO V3 démarré sur le port ' + PORT
   );
 
   if (!process.env.PULSESCORE_API_KEY) {
@@ -491,4 +650,4 @@ app.listen(PORT, '0.0.0.0', () => {
     console.log('Clé PulseScore détectée.');
   }
 });
-  
+ 

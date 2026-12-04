@@ -882,6 +882,27 @@ app.get('/api/test-resultat-final-fifa23', async (req, res) => {
   }
 });
 
+app.get('/api/test-statut-fifa23', async (req, res) => {
+  try {
+    const resultat = await interrogerPulseScore(
+      '/results/events/776629907'
+    );
+
+    res.json({
+      succes: resultat.succes,
+      statut_http: resultat.statut_http,
+      diagnostic: 'Statut événement FIFA 23',
+      evenement: resultat.reponse?.data ?? null
+    });
+
+  } catch (error) {
+    res.status(503).json({
+      succes: false,
+      erreur: error.message
+    });
+  }
+});
+
 // =====================================
 // ERREUR 404
 // =====================================

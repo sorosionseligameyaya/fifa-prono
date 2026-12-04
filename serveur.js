@@ -610,7 +610,33 @@ app.get('/api/diagnostic-pulsescore', async (req, res) => {
     });
   }
 });
+// =====================================
+// DIAGNOSTIC DETAIL D'UN MATCH
+// =====================================
 
+app.get('/api/diagnostic-evenement/:id', async (req, res) => {
+  try {
+    const evenement = await recupererDetailEvenement(req.params.id);
+
+    res.json({
+      succes: true,
+      id: req.params.id,
+      championnat: evenement.league,
+      domicile: evenement.home,
+      exterieur: evenement.away,
+      format: evenement.format,
+      isVirtual: evenement.isVirtual,
+      champs_disponibles: Object.keys(evenement),
+      evenement_brut: evenement
+    });
+
+  } catch (error) {
+    res.status(503).json({
+      succes: false,
+      erreur: error.message
+    });
+  }
+});
 // =====================================
 // ERREUR 404
 // =====================================

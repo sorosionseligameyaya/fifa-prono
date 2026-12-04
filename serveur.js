@@ -318,14 +318,6 @@ async function recupererEvenements() {
     evenements: data.events
   };
 }
-// =====================================
-// ACTUALISATION
-// =====================================
-
-async function actualiserMatchs(force = false) {
-  if (chargementEnCours) {
-    return chargementEnCours;
-  }
 
 // =====================================
 // ACTUALISATION

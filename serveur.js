@@ -1410,14 +1410,7 @@ app.use((req, res) => {
 // GESTION DES ERREURS
 // =====================================
 
-app.use((error, req, res, next) => {
-  console.error('Erreur serveur :', error.message);
 
-  res.status(500).json({
-    succes: false,
-    erreur: 'Erreur interne du serveur.'
-  });
-});
 
  // =====================================
  // DETAILS D'UN MATCH PULSESCORE
@@ -1650,7 +1643,13 @@ app.get('/api/statistiques-fifa23', async (req, res) => {
     });
   }
 });
-        
+    // ERREUR 404
+app.use((req, res) => {
+  res.status(404).json({
+    succes: false,
+    erreur: 'Route introuvable.'
+  });
+});    
 app.listen(PORT, '0.0.0.0', () => {
   console.log(
     'FIFA PRONO V3 démarré sur le port ' + PORT

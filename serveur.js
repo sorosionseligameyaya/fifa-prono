@@ -1338,6 +1338,7 @@ const evenement = resultat.data ?? resultat;
 
 app.get('/api/analyse-match/:id', async (req, res) => {
   try {
+    console.log('ANALYSE MATCH DEMANDEE :', req.params.id);
     const evenement = await recupererDetailEvenement(req.params.id);
 
     const domicile = extraireEquipe(evenement, 'domicile');

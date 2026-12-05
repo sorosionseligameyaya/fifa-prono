@@ -1346,15 +1346,16 @@ app.get('/api/analyse-match/:id', async (req, res) => {
     const championnat = extraireChampionnat(evenement);
 
     if (!domicile || !exterieur || !championnat) {
-      return res.status(422).json({
-        succes: false,
-        erreur: 'Informations du match incomplètes.',
-        domicile,
-        exterieur,
-        championnat
-      });
+  return res.status(422).json({
+    succes: false,
+    erreur: 'Informations du match incomplètes.',
+    domicile,
+    exterieur,
+    championnat,
+    cles_evenement: Object.keys(evenement),
+    donnees_brutes: evenement
+  });
     }
-
     const identification = identifierCategorie(evenement);
 
     res.json({

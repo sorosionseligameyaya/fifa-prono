@@ -42,6 +42,7 @@ const etat = {
 let matchs = [];
 let dernierChargement = 0;
 let dernierAppelAPI = 0;
+let fileRequetesPulseScore = Promise.resolve();
 let chargementEnCours = null;
 
 // =====================================

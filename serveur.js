@@ -227,6 +227,7 @@ function normaliserMatch(e) {
 // DIAGNOSTIC DES DETAILS PULSESCORE
 // =====================================
 
+
 async function interrogerPulseScore(chemin) {
   const key = process.env.PULSESCORE_API_KEY;
 
@@ -234,38 +235,48 @@ async function interrogerPulseScore(chemin) {
     throw new Error('Clé PulseScore absente.');
   }
 
-  const attente = DELAI_API_MS -
-    (Date.now() - dernierAppelAPI);
+  const execution = fileRequetesPulseScore.then(async () => {
+    const attente = DELAI_API_MS -
+      (Date.now() - dernierAppelAPI);
 
-  if (attente > 0) {
-    await attendre(attente);
-  }
+    if (attente > 0) {
+      await attendre(attente);
+    }
 
-  dernierAppelAPI = Date.now();
+    dernierAppelAPI = Date.now();
 
-  const response = await fetch(API_BASE + chemin, {
-    method: 'GET',
-    headers: {
-      'X-Secret': key,
-      'Accept': 'application/json'
-    },
-    signal: AbortSignal.timeout(20000)
+    const response = await fetch(API_BASE + chemin, {
+      method: 'GET',
+      headers: {
+        'X-Secret': key,
+        'Accept': 'application/json'
+      },
+      signal: AbortSignal.timeout(20000)
+    });
+
+    let contenu;
+
+    try {
+      contenu = await response.json();
+    } catch {
+      contenu = null;
+    }
+
+    return {
+      statut_http: response.status,
+      succes: response.ok,
+      reponse: contenu
+    };
   });
 
-  let contenu;
+  fileRequetesPulseScore = execution.then(
+    () => undefined,
+    () => undefined
+  );
 
-  try {
-    contenu = await response.json();
-  } catch {
-    contenu = null;
-  }
-
-  return {
-    statut_http: response.status,
-    succes: response.ok,
-    reponse: contenu
-  };
+  return execution;
 }
+
 
 // =====================================
 // RECUPERATION DES EVENEMENTS

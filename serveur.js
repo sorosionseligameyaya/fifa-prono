@@ -405,7 +405,41 @@ async function actualiserMatchs(force = false) {
 // =====================================
 // ACCUEIL
 // =====================================
+app.get('/api/diagnostic-db', async (req, res) => {
+  if (!poolNeon) {
+    return res.status(503).json({
+      succes: false,
+      base_de_donnees: 'NON_CONFIGUREE',
+      erreur: 'La variable DATABASE_URL est absente.'
+    });
+  }
 
+  try {
+    const resultat = await poolNeon.query('SELECT NOW() AS heure_serveur');
+
+    await poolNeon.query(`
+      CREATE TABLE IF NOT EXISTS fifa23_cache (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        donnees JSONB NOT NULL,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `);
+
+    res.json({
+      succes: true,
+      base_de_donnees: 'CONNECTEE',
+      fournisseur: 'Neon PostgreSQL',
+      table_cache: 'PRETE',
+      heure_serveur: resultat.rows[0].heure_serveur
+    });
+  } catch (error) {
+    res.status(503).json({
+      succes: false,
+      base_de_donnees: 'ERREUR',
+      erreur: error.message
+    });
+  }
+});
 app.get('/', (req, res) => {
   res.sendFile(
     path.join(__dirname, 'public', 'index.html')

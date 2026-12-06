@@ -783,19 +783,19 @@
       console.log('Pronostics indisponibles.');
     }
   }
+// INITIALISATION
+async function initialiser() {
 
-  // INITIALISATION
-  async function initialiser() {
+  await Promise.all([
+    chargerDonnees(),
+    chargerStatut(),
+    chargerPronostics(),
+    chargerEquipesFifa()
+  ]);
 
-    await Promise.all([
-      chargerDonnees(),
-      chargerStatut(),
-      chargerPronostics()
-    ]);
+}
 
-  }
-
-  initialiser();
+initialiser();
 
 </script>
 

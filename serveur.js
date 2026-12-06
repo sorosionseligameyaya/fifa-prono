@@ -582,7 +582,37 @@ app.get('/api/diagnostic-formats', async (req, res) => {
     });
   }
 });
+app.get('/api/etat-cache-fifa23', async (req, res) => {
+  try {
+    const resultat = await poolNeon.query(
+      `SELECT
+         donnees->>'total_equipes' AS total_equipes,
+         donnees->>'total_matchs_exploites' AS total_matchs,
+         updated_at
+       FROM fifa23_cache
+       WHERE id = 1`
+    );
 
+    if (resultat.rows.length === 0) {
+      return res.json({
+        succes: true,
+        cache: 'VIDE',
+        message: 'Aucune statistique enregistrée.'
+      });
+    }
+
+    res.json({
+      succes: true,
+      cache: 'REMPLI',
+      ...resultat.rows[0]
+    });
+  } catch (error) {
+    res.status(500).json({
+      succes: false,
+      erreur: error.message
+    });
+  }
+});
 // =====================================
 // ACTUALISATION MANUELLE
 // =====================================

@@ -632,6 +632,125 @@
     }
   }
 
+  // =====================================
+  // ANALYSES FIFA 23
+  // =====================================
+
+  let equipesFifaChargees = false;
+
+  async function chargerEquipesFifa() {
+    if (equipesFifaChargees) return;
+
+    const message = document.getElementById('message-analyse-fifa');
+    const select1 = document.getElementById('equipe-fifa-1');
+    const select2 = document.getElementById('equipe-fifa-2');
+
+    try {
+      message.textContent = 'Chargement des équipes...';
+
+      const response = await fetch('/api/statistiques-fifa23');
+      const data = await response.json();
+
+      if (!response.ok || !data.succes ||
+          !Array.isArray(data.statistiques) ||
+          data.statistiques.length < 2) {
+        throw new Error('Liste des équipes indisponible.');
+      }
+
+      select1.replaceChildren();
+      select2.replaceChildren();
+
+      data.statistiques.forEach((equipe) => {
+        const nom = equipe.equipe;
+
+        if (!nom) return;
+
+        const option1 = document.createElement('option');
+        option1.value = nom;
+        option1.textContent = nom;
+
+        const option2 = document.createElement('option');
+        option2.value = nom;
+        option2.textContent = nom;
+
+        select1.appendChild(option1);
+        select2.appendChild(option2);
+      });
+
+      if (select2.options.length > 1) {
+        select2.selectedIndex = 1;
+      }
+
+      equipesFifaChargees = true;
+      message.textContent =
+        select1.options.length + ' équipes disponibles.';
+
+    } catch (error) {
+      message.textContent =
+        'Impossible de charger les équipes. Réessaie plus tard.';
+      console.error(error);
+    }
+  }
+
+  async function lancerAnalyseFifa() {
+    const equipe1 = document.getElementById('equipe-fifa-1').value;
+    const equipe2 = document.getElementById('equipe-fifa-2').value;
+    const message = document.getElementById('message-analyse-fifa');
+    const resultat = document.getElementById('resultat-analyse-fifa');
+    const bouton = document.getElementById('bouton-analyser-fifa');
+
+    if (!equipe1 || !equipe2) {
+      message.textContent = 'Choisis deux équipes.';
+      return;
+    }
+
+    if (equipe1 === equipe2) {
+      message.textContent = 'Choisis deux équipes différentes.';
+      return;
+    }
+
+    bouton.disabled = true;
+    message.textContent = 'Analyse en cours...';
+    resultat.replaceChildren();
+
+    try {
+      const parametres = new URLSearchParams({
+        equipe1: equipe1,
+        equipe2: equipe2
+      });
+
+      const response = await fetch(
+        '/api/analyse-fifa23?' + parametres.toString()
+      );
+
+      const data = await response.json();
+
+      if (!response.ok || !data.succes) {
+        throw new Error(data.erreur || 'Analyse indisponible.');
+      }
+
+      const titre = document.createElement('h3');
+      titre.textContent = 'Résultat de l’analyse';
+      resultat.appendChild(titre);
+
+      const contenu = document.createElement('pre');
+      contenu.className = 'card';
+      contenu.style.whiteSpace = 'pre-wrap';
+      contenu.style.overflowWrap = 'anywhere';
+      contenu.textContent = JSON.stringify(data, null, 2);
+      resultat.appendChild(contenu);
+
+      message.textContent = 'Analyse terminée.';
+
+    } catch (error) {
+      message.textContent =
+        error.message || 'Une erreur est survenue.';
+      console.error(error);
+    } finally {
+      bouton.disabled = false;
+    }
+  }
+  
   // PRONOSTICS
   async function chargerPronostics() {
 

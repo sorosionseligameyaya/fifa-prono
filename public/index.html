@@ -338,6 +338,30 @@
   
   <!-- ANALYSES -->
   <section id="analyses" class="page hidden">
+
+    <h2>Analyses FIFA 23</h2>
+
+    <div class="card">
+      <p class="muted">Choisis deux équipes pour lancer leur analyse historique.</p>
+
+      <label>Première équipe</label>
+      <select id="equipe-fifa-1" class="filter"></select>
+
+      <label>Deuxième équipe</label>
+      <select id="equipe-fifa-2" class="filter"></select>
+
+      <button class="refresh" id="bouton-analyser-fifa" onclick="lancerAnalyseFifa()">
+        Analyser les deux équipes
+      </button>
+
+      <p id="message-analyse-fifa" class="muted">
+        Chargement des équipes...
+      </p>
+    </div>
+
+    <div id="resultat-analyse-fifa"></div>
+
+  </section>
   
   <!-- PRONOSTICS -->
   <section id="pronostics" class="page hidden">

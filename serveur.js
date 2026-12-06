@@ -1396,17 +1396,6 @@ app.get('/api/analyse-match/:id', async (req, res) => {
   }
 });
 // =====================================
-// ERREUR 404
-// =====================================
-
-app.use((req, res) => {
-  res.status(404).json({
-    succes: false,
-    erreur: 'Route introuvable.'
-  });
-});
-
-// =====================================
 // GESTION DES ERREURS
 // =====================================
 
@@ -1416,54 +1405,7 @@ app.use((req, res) => {
  // DETAILS D'UN MATCH PULSESCORE
  // =====================================
 
-async function recupererDetailEvenement(id) {
-  const key = process.env.PULSESCORE_API_KEY;
-
-  if (!key) {
-    throw new Error('Clé PulseScore absente.');
-  }
-
-  if (!/^\d+$/.test(String(id))) {
-    throw new Error('Identifiant de match invalide.');
-  }
-
-  const attente = DELAI_API_MS -
-    (Date.now() - dernierAppelAPI);
-
-  if (attente > 0) {
-    await attendre(attente);
-  }
-
-  dernierAppelAPI = Date.now();
-
-  const url = API_BASE +
-    '/soccer/events/' + encodeURIComponent(id);
-
-  const response = await fetch(url, {
-    method: 'GET',
-    headers: {
-      'X-Secret': key,
-      'Accept': 'application/json'
-    },
-    signal: AbortSignal.timeout(20000)
-  });
-
-  if (!response.ok) {
-    throw new Error(
-      'PulseScore HTTP ' + response.status
-    );
-  }
-
-  const resultat = await response.json();
-
-  const evenement = resultat.data ?? resultat;
-
-  if (!evenement || typeof evenement !== 'object') {
-    throw new Error('Détails du match introuvables.');
-  }
-
-  return evenement;
-             }
+        
 
 // =====================================
 // DEMARRAGE
@@ -1473,23 +1415,7 @@ async function recupererDetailEvenement(id) {
 // HISTORIQUE ET STATISTIQUES FIFA 23
 // =====================================
 
-app.get('/api/statistiques-fifa23', async (req, res) => {
-  try {
-    const nomLigue = encodeURIComponent(
-      'FIFA 23. Volta daily league'
-    );
 
-    const premierePage = await interrogerPulseScore(
-      `/results?sport=soccer&league=${nomLigue}&page=1&limit=50`
-    );
-
-    if (!premierePage.succes) {
-      return res.status(502).json({
-        succes: false,
-        erreur: 'Impossible de récupérer les résultats FIFA 23.',
-        details: premierePage.reponse
-      });
-    }
 
     const contenu = premierePage.reponse;
     const totalPages = Math.min(

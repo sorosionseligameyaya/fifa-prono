@@ -933,3 +933,476 @@ app.get('/api/test-anciens-fifa23', async (req, res) => {
 app.get('/api/statistiques-fifa23', async (req, res) => {
   try {
       
+
+const nomLigue = encodeURIComponent(
+  'FIFA 23. Volta daily league'
+);
+
+const limite = 20;
+
+const premierePage = await interrogerPulseScore(
+  `/results?sport=soccer&league=${nomLigue}&page=1&limit=${limite}`
+);
+
+if (!premierePage.succes) {
+  return res.status(502).json({
+    succes: false,
+    erreur: 'Échec de récupération de la première page.',
+    details: premierePage.reponse
+  });
+}
+
+const contenu = premierePage.reponse;
+
+if (!Array.isArray(contenu?.results)) {
+  return res.status(502).json({
+    succes: false,
+    erreur: 'Format de réponse PulseScore invalide.'
+  });
+}
+
+const totalAnnonce = Number(contenu.total) || 0;
+
+const totalPages = totalAnnonce > 0
+  ? Math.ceil(totalAnnonce / limite)
+  : Number(contenu.totalPages) || 1;
+
+let evenements = [...contenu.results];
+const pagesRecues = [1];
+
+for (let page = 2; page <= totalPages; page++) {
+  const resultat = await interrogerPulseScore(
+    `/results?sport=soccer&league=${nomLigue}&page=${page}&limit=${limite}`
+  );
+
+  if (
+    !resultat.succes ||
+    !Array.isArray(resultat.reponse?.results)
+  ) {
+    return res.status(502).json({
+      succes: false,
+      erreur: 'Une page de résultats n’a pas pu être récupérée.',
+      page_en_echec: page,
+      pages_recues: pagesRecues,
+      evenements_recus: evenements.length,
+      total_annonce: totalAnnonce
+    });
+  }
+
+  evenements.push(...resultat.reponse.results);
+  pagesRecues.push(page);
+}
+
+const filtres = evenements.filter(e =>
+  e &&
+  e.isVirtual === true &&
+  e.format?.kind === 'esports' &&
+  e.league === 'FIFA 23. Volta daily league' &&
+  /^\d+$/.test(String(e.score?.home)) &&
+  /^\d+$/.test(String(e.score?.away))
+);
+
+const uniques = new Map();
+
+for (const e of filtres) {
+  if (e.eventId) {
+    uniques.set(String(e.eventId), e);
+  }
+}
+
+const matchsHistoriques = Array.from(uniques.values());
+const equipes = {};
+
+function creerEquipe(nom) {
+  if (!nom) return null;
+
+  if (!equipes[nom]) {
+    equipes[nom] = {
+      equipe: nom,
+      matchs: 0,
+      victoires: 0,
+      nuls: 0,
+      defaites: 0,
+      buts_marques: 0,
+      buts_encaisses: 0,
+      plus_de_1_5: 0,
+      plus_de_2_5: 0,
+      btts_oui: 0
+    };
+  }
+
+  return equipes[nom];
+}
+
+for (const match of matchsHistoriques) {
+  const domicile = match.home;
+  const exterieur = match.away;
+  const butsDomicile = Number(match.score.home);
+  const butsExterieur = Number(match.score.away);
+
+  const equipeDomicile = creerEquipe(domicile);
+  const equipeExterieure = creerEquipe(exterieur);
+
+  if (!equipeDomicile || !equipeExterieure) continue;
+
+  equipeDomicile.matchs++;
+  equipeExterieure.matchs++;
+
+  equipeDomicile.buts_marques += butsDomicile;
+  equipeDomicile.buts_encaisses += butsExterieur;
+
+  equipeExterieure.buts_marques += butsExterieur;
+  equipeExterieure.buts_encaisses += butsDomicile;
+
+  if (butsDomicile > butsExterieur) {
+    equipeDomicile.victoires++;
+    equipeExterieure.defaites++;
+  } else if (butsDomicile < butsExterieur) {
+    equipeExterieure.victoires++;
+    equipeDomicile.defaites++;
+  } else {
+    equipeDomicile.nuls++;
+    equipeExterieure.nuls++;
+  }
+
+  const totalButs = butsDomicile + butsExterieur;
+
+  if (totalButs >= 2) {
+    equipeDomicile.plus_de_1_5++;
+    equipeExterieure.plus_de_1_5++;
+  }
+
+  if (totalButs >= 3) {
+    equipeDomicile.plus_de_2_5++;
+    equipeExterieure.plus_de_2_5++;
+  }
+
+  if (butsDomicile > 0 && butsExterieur > 0) {
+    equipeDomicile.btts_oui++;
+    equipeExterieure.btts_oui++;
+  }
+}
+
+const statistiques = Object.values(equipes).map(e => ({
+  ...e,
+  moyenne_buts_marques: Number(
+    (e.buts_marques / e.matchs).toFixed(2)
+  ),
+  moyenne_buts_encaisses: Number(
+    (e.buts_encaisses / e.matchs).toFixed(2)
+  ),
+  taux_victoires: Number(
+    (100 * e.victoires / e.matchs).toFixed(1)
+  ),
+  taux_plus_de_1_5: Number(
+    (100 * e.plus_de_1_5 / e.matchs).toFixed(1)
+  ),
+  taux_plus_de_2_5: Number(
+    (100 * e.plus_de_2_5 / e.matchs).toFixed(1)
+  ),
+  taux_btts: Number(
+    (100 * e.btts_oui / e.matchs).toFixed(1)
+  )
+}));
+
+res.json({
+  succes: true,
+  diagnostic: 'Statistiques historiques FIFA 23',
+  source: 'PulseScore',
+  ligue: 'FIFA 23. Volta daily league',
+  pages_parcourues: totalPages,
+  total_evenements_recus: evenements.length,
+  total_matchs_exploites: matchsHistoriques.length,
+  total_equipes: statistiques.length,
+  avertissement:
+    'Données issues de l’archive /results. Le statut final individuel n’est pas exposé explicitement.',
+  statistiques
+});
+
+} catch (error) {
+  res.status(503).json({
+    succes: false,
+    erreur: error.message
+  });
+}
+});
+
+app.get('/api/analyse-fifa23', async (req, res) => {
+  try {
+    const equipe1 = String(req.query.equipe1 || '').trim();
+    const equipe2 = String(req.query.equipe2 || '').trim();
+
+    if (!equipe1 || !equipe2) {
+      return res.status(400).json({
+        succes: false,
+        erreur: 'Indique equipe1 et equipe2.'
+      });
+    }
+
+    const url =
+      'https://fifa-prono.onrender.com/api/statistiques-fifa23';
+
+    const response = await fetch(url);
+    const donnees = await response.json();
+
+    if (
+      !response.ok ||
+      !donnees.succes ||
+      !Array.isArray(donnees.statistiques)
+    ) {
+      return res.status(502).json({
+        succes: false,
+        erreur: 'Statistiques historiques indisponibles.'
+      });
+    }
+
+    const trouverEquipe = nom =>
+      donnees.statistiques.find(
+        e => e.equipe.toLowerCase() === nom.toLowerCase()
+      );
+
+    const a = trouverEquipe(equipe1);
+    const b = trouverEquipe(equipe2);
+
+    if (!a || !b) {
+      return res.status(404).json({
+        succes: false,
+        erreur: 'Équipe introuvable.',
+        equipes_disponibles:
+          donnees.statistiques.map(e => e.equipe)
+      });
+    }
+
+    const moyenne = (x, y) =>
+      Number(((x + y) / 2).toFixed(1));
+
+    const buts1 = Number(
+      ((a.moyenne_buts_marques +
+        b.moyenne_buts_encaisses) / 2).toFixed(2)
+    );
+
+    const buts2 = Number(
+      ((b.moyenne_buts_marques +
+        a.moyenne_buts_encaisses) / 2).toFixed(2)
+    );
+
+    const totalButs = Number((buts1 + buts2).toFixed(2));
+
+    const tendances = {
+      plus_de_1_5: moyenne(
+        a.taux_plus_de_1_5,
+        b.taux_plus_de_1_5
+      ),
+      plus_de_2_5: moyenne(
+        a.taux_plus_de_2_5,
+        b.taux_plus_de_2_5
+      ),
+      btts: moyenne(
+        a.taux_btts,
+        b.taux_btts
+      )
+    };
+
+    function fiabilite(matchs) {
+      if (matchs >= 15) return 'Bonne base historique';
+      if (matchs >= 10) return 'Base moyenne';
+      return 'Données limitées';
+    }
+
+    const avantages = {
+      victoires:
+        a.taux_victoires > b.taux_victoires
+          ? equipe1
+          : a.taux_victoires < b.taux_victoires
+            ? equipe2 : 'Égalité',
+
+      attaque:
+        a.moyenne_buts_marques >
+        b.moyenne_buts_marques
+          ? equipe1
+          : a.moyenne_buts_marques <
+            b.moyenne_buts_marques
+            ? equipe2 : 'Égalité',
+
+      defense:
+        a.moyenne_buts_encaisses <
+        b.moyenne_buts_encaisses
+          ? equipe1
+          : a.moyenne_buts_encaisses >
+            b.moyenne_buts_encaisses
+            ? equipe2 : 'Égalité'
+    };
+
+    res.json({
+      succes: true,
+      analyse: 'Analyse statistique FIFA 23',
+      source: 'PulseScore',
+      equipe1: a,
+      equipe2: b,
+      avantages,
+      buts_attendus: {
+        equipe1: buts1,
+        equipe2: buts2,
+        total: totalButs
+      },
+      tendances_historiques: tendances,
+      fiabilite: {
+        equipe1: fiabilite(a.matchs),
+        equipe2: fiabilite(b.matchs),
+        nombre_matchs_total: a.matchs + b.matchs
+      },
+      avertissement:
+        'Les tendances sont des moyennes historiques des deux équipes. Elles ne représentent pas des probabilités garanties pour cette confrontation.'
+    });
+
+  } catch (error) {
+    res.status(503).json({
+      succes: false,
+      erreur: error.message
+    });
+  }
+});
+
+// =====================================
+// RECUPERATION DES DETAILS D'UN MATCH
+// =====================================
+
+async function recupererDetailEvenement(id) {
+  const key = process.env.PULSESCORE_API_KEY;
+
+  if (!key) {
+    throw new Error('Clé PULSESCORE_API_KEY absente.');
+  }
+
+  if (!/^\d+$/.test(String(id))) {
+    throw new Error('Identifiant de match invalide.');
+  }
+
+  const attente = DELAI_API_MS -
+    (Date.now() - dernierAppelAPI);
+
+  if (attente > 0) {
+    await attendre(attente);
+  }
+
+  dernierAppelAPI = Date.now();
+
+  const url = API_BASE + '/soccer/events/' +
+    encodeURIComponent(id);
+
+  const response = await fetch(url, {
+    method: 'GET',
+    headers: {
+      'X-Secret': key,
+      'Accept': 'application/json',
+      'Accept-Encoding': 'gzip'
+    },
+    signal: AbortSignal.timeout(20000)
+  });
+
+  if (response.status === 429) {
+    throw new Error('Limite PulseScore atteinte (429).');
+  }
+
+  if (!response.ok) {
+    throw new Error('Erreur PulseScore HTTP ' + response.status);
+  }
+
+  const resultat = await response.json();
+
+  console.log(
+    'REPONSE BRUTE DETAIL PULSESCORE :',
+    JSON.stringify(resultat, null, 2)
+  );
+
+  const evenement = resultat.data ?? resultat;
+
+  if (!evenement || typeof evenement !== 'object') {
+    throw new Error('Détails du match introuvables.');
+  }
+
+  return evenement;
+}
+
+// =====================================
+// ANALYSE D'UN MATCH PAR IDENTIFIANT
+// =====================================
+
+app.get('/api/analyse-match/:id', async (req, res) => {
+  try {
+    console.log('ANALYSE MATCH DEMANDEE :', req.params.id);
+
+    const evenement = await recupererDetailEvenement(req.params.id);
+
+    const domicile = extraireEquipe(evenement, 'domicile');
+    const exterieur = extraireEquipe(evenement, 'exterieur');
+    const championnat = extraireChampionnat(evenement);
+
+    if (!domicile || !exterieur || !championnat) {
+      return res.status(422).json({
+        succes: false,
+        erreur: 'Informations du match incomplètes.',
+        domicile,
+        exterieur,
+        championnat,
+        cles_evenement: Object.keys(evenement),
+        donnees_brutes: evenement
+      });
+    }
+
+    const identification = identifierCategorie(evenement);
+
+    res.json({
+      succes: true,
+      analyse: 'Identification du match',
+      source: 'PulseScore',
+      match: {
+        id: String(req.params.id),
+        domicile,
+        exterieur,
+        championnat,
+        categorie: identification.categorie,
+        identification_format: identification.niveau
+      },
+      statistiques_disponibles: false,
+      message:
+        'Identification réussie. Les statistiques historiques de cette compétition restent à vérifier.'
+    });
+
+  } catch (error) {
+    console.error('Erreur analyse match :', error.message);
+
+    res.status(502).json({
+      succes: false,
+      erreur: error.message
+    });
+  }
+});
+
+// =====================================
+// GESTION DES ERREURS
+// =====================================
+
+app.use((req, res) => {
+  res.status(404).json({
+    succes: false,
+    erreur: 'Route introuvable.'
+  });
+});
+
+// =====================================
+// DEMARRAGE DU SERVEUR
+// =====================================
+
+app.listen(PORT, '0.0.0.0', () => {
+  console.log(
+    'FIFA PRONO V3 démarré sur le port ' + PORT
+  );
+
+  if (!process.env.PULSESCORE_API_KEY) {
+    console.error('PULSESCORE_API_KEY absente.');
+  } else {
+    console.log('Clé PulseScore détectée.');
+  }
+});
+    

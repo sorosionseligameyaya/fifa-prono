@@ -976,7 +976,18 @@ app.get('/api/test-anciens-fifa23', async (req, res) => {
 app.get('/api/statistiques-fifa23', async (req, res) => {
   try {
       
+    if (poolNeon) {
+      const cache = await poolNeon.query(
+        'SELECT donnees FROM fifa23_cache WHERE id = 1'
+      );
 
+      if (cache.rows.length > 0) {
+        return res.json({
+          ...cache.rows[0].donnees,
+          source_cache: 'Neon PostgreSQL'
+        });
+      }
+    }
 const nomLigue = encodeURIComponent(
   'FIFA 23. Volta daily league'
 );

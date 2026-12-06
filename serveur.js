@@ -1159,7 +1159,7 @@ const statistiques = Object.values(equipes).map(e => ({
   )
 }));
 
-res.json({
+const donneesStatistiques = {
   succes: true,
   diagnostic: 'Statistiques historiques FIFA 23',
   source: 'PulseScore',
@@ -1171,8 +1171,21 @@ res.json({
   avertissement:
     'Données issues de l’archive /results. Le statut final individuel n’est pas exposé explicitement.',
   statistiques
-});
+};
 
+if (poolNeon) {
+  await poolNeon.query(
+    `INSERT INTO fifa23_cache (id, donnees)
+     VALUES (1, $1::jsonb)
+     ON CONFLICT (id)
+     DO UPDATE SET
+       donnees = EXCLUDED.donnees,
+       updated_at = NOW()`,
+    [JSON.stringify(donneesStatistiques)]
+  );
+}
+
+return res.json(donneesStatistiques);
 } catch (error) {
   res.status(503).json({
     succes: false,

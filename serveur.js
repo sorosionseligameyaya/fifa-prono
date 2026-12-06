@@ -465,3 +465,471 @@ app.get('/api/categories', (req, res) => {
 // =====================================
 // MATCHS
 // =====================================
+
+app.get('/api/matchs', async (req, res) => {
+  try {
+    await actualiserMatchs();
+
+    const categorie = texte(req.query.categorie);
+
+    let liste = matchs;
+
+    if (categorie) {
+      liste = liste.filter(
+        m => m.categorie.toLowerCase() ===
+          categorie.toLowerCase()
+      );
+    }
+
+    res.json({
+      succes: true,
+      version: etat.version,
+      source: etat.source,
+      total: liste.length,
+      total_virtuels: matchs.length,
+      matchs: liste,
+      dernier_controle: etat.dernierControle
+    });
+
+  } catch (error) {
+    res.status(503).json({
+      succes: false,
+      total: matchs.length,
+      matchs,
+      erreur: error.message
+    });
+  }
+});
+
+// =====================================
+// DIAGNOSTIC DES FORMATS
+// =====================================
+
+app.get('/api/diagnostic-formats', async (req, res) => {
+  try {
+    await actualiserMatchs();
+
+    const compteurs = {};
+
+    for (const categorie of CATEGORIES) {
+      compteurs[categorie] = matchs.filter(
+        m => m.categorie === categorie
+      ).length;
+    }
+
+    const nonIdentifies = matchs.filter(
+      m => m.identification_format === 'NON_IDENTIFIE'
+    );
+
+    res.json({
+      succes: true,
+      version: etat.version,
+      total_matchs: matchs.length,
+      compteurs,
+      total_formats_non_identifies: nonIdentifies.length,
+      exemples_non_identifies: nonIdentifies.slice(0, 20),
+      remarque:
+        'Un format est classé uniquement si une indication explicite existe dans les données reçues.'
+    });
+
+  } catch (error) {
+    res.status(503).json({
+      succes: false,
+      erreur: error.message
+    });
+  }
+});
+
+// =====================================
+// ACTUALISATION MANUELLE
+// =====================================
+
+app.get('/api/actualiser', async (req, res) => {
+  try {
+    await actualiserMatchs(true);
+
+    res.json({
+      succes: true,
+      message: 'Matchs actualisés.',
+      total: matchs.length,
+      matchs
+    });
+
+  } catch (error) {
+    res.status(503).json({
+      succes: false,
+      erreur: error.message,
+      total: matchs.length,
+      matchs
+    });
+  }
+});
+
+// =====================================
+// PRONOSTICS
+// =====================================
+
+app.get('/api/pronostics', (req, res) => {
+  res.json({
+    succes: true,
+    version: etat.version,
+    total: 0,
+    pronostics: [],
+    message:
+      'En attente de résultats historiques vérifiés.'
+  });
+});
+
+// =====================================
+// ANALYSES
+// =====================================
+
+app.get('/api/analyses', (req, res) => {
+  res.json({
+    succes: true,
+    version: etat.version,
+    total: 0,
+    analyses: [],
+    message:
+      'Analyses en attente de données historiques vérifiées.'
+  });
+});
+
+// =====================================
+// HISTORIQUE
+// =====================================
+
+app.get('/api/historique', (req, res) => {
+  res.json({
+    succes: true,
+    total: 0,
+    gagnes: 0,
+    perdus: 0,
+    en_attente: 0,
+    historique: [],
+    message:
+      'Aucun pronostic vérifié enregistré.'
+  });
+});
+
+// =====================================
+// DIAGNOSTIC PULSESCORE
+// =====================================
+
+app.get('/api/diagnostic-pulsescore', async (req, res) => {
+  try {
+    const resultat = await recupererEvenements();
+
+    const virtuels = resultat.evenements
+      .filter(estVirtuel)
+      .map(normaliserMatch)
+      .filter(Boolean);
+
+    res.json({
+      succes: true,
+      diagnostic: 'PulseScore FIFA PRONO V3',
+      statut_http: 200,
+      total_source: resultat.totalSource,
+      evenements_recus: resultat.evenements.length,
+      matchs_virtuels_detectes: virtuels.length,
+      exemples: virtuels.slice(0, 20),
+      categories: CATEGORIES
+    });
+
+  } catch (error) {
+    res.status(503).json({
+      succes: false,
+      diagnostic: 'PulseScore FIFA PRONO V3',
+      erreur: error.message
+    });
+  }
+});
+
+// =====================================
+// DIAGNOSTIC PREMATCH ET RESULTATS
+// =====================================
+
+app.get('/api/diagnostic-evenement/:id', async (req, res) => {
+  try {
+    const id = String(req.params.id);
+
+    if (!/^\d+$/.test(id)) {
+      return res.status(400).json({
+        succes: false,
+        erreur: 'Identifiant invalide.'
+      });
+    }
+
+    const prematch = await interrogerPulseScore(
+      '/soccer/events/' + encodeURIComponent(id)
+    );
+
+    const resultats = await interrogerPulseScore(
+      '/results/events/' + encodeURIComponent(id)
+    );
+
+    res.json({
+      succes: true,
+      id: id,
+      diagnostic: 'Comparaison PulseScore',
+      prematch: prematch,
+      resultats: resultats
+    });
+
+  } catch (error) {
+    res.status(503).json({
+      succes: false,
+      erreur: error.message
+    });
+  }
+});
+
+// =====================================
+// DIAGNOSTIC DES RESULTATS GENERAUX
+// =====================================
+
+app.get('/api/diagnostic-resultats', async (req, res) => {
+  try {
+    const resultat = await interrogerPulseScore(
+      '/results?sport=soccer&page=1&limit=100'
+    );
+
+    const contenu = resultat.reponse;
+    const donnees = contenu?.results;
+
+    res.json({
+      succes: resultat.succes,
+      diagnostic: 'Résultats généraux PulseScore',
+      statut_http: resultat.statut_http,
+      total: contenu?.total ?? null,
+      nombre_donnees: Array.isArray(donnees)
+        ? donnees.length
+        : null,
+      reponse: contenu
+    });
+
+  } catch (error) {
+    res.status(503).json({
+      succes: false,
+      erreur: error.message
+    });
+  }
+});
+
+// =====================================
+// DIAGNOSTIC HISTORIQUE FIFA 23
+// =====================================
+
+app.get('/api/diagnostic-fifa23', async (req, res) => {
+  try {
+    const resultat = await interrogerPulseScore(
+      '/results?sport=soccer&league=2498899&page=1&limit=20'
+    );
+
+    const contenu = resultat.reponse;
+    const donnees = contenu?.results;
+
+    res.json({
+      succes: resultat.succes,
+      diagnostic: 'Historique FIFA 23',
+      statut_http: resultat.statut_http,
+      total: contenu?.total ?? null,
+      page: contenu?.page ?? null,
+      nombre_donnees: Array.isArray(donnees)
+        ? donnees.length
+        : 0,
+      matchs: Array.isArray(donnees) ? donnees : [],
+      erreur: resultat.succes ? null : contenu
+    });
+
+  } catch (error) {
+    res.status(503).json({
+      succes: false,
+      erreur: error.message
+    });
+  }
+});
+
+app.get('/api/diagnostic-ligues-resultats', async (req, res) => {
+  try {
+    const resultat = await interrogerPulseScore(
+      '/results/leagues?sport=soccer'
+    );
+
+    res.json({
+      succes: resultat.succes,
+      statut_http: resultat.statut_http,
+      reponse: resultat.reponse
+    });
+
+  } catch (error) {
+    res.status(503).json({
+      succes: false,
+      erreur: error.message
+    });
+  }
+});
+
+// =====================================
+// RECHERCHE AUTOMATIQUE DES LIGUES FIFA
+// =====================================
+
+app.get('/api/recherche-ligues-fifa', async (req, res) => {
+  try {
+    const premier = await interrogerPulseScore(
+      '/results/leagues?sport=soccer&page=1&limit=50'
+    );
+
+    if (!premier.succes) {
+      return res.status(502).json({
+        succes: false,
+        erreur: premier.reponse
+      });
+    }
+
+    const contenu = premier.reponse;
+    const totalPages = contenu?.totalPages || 1;
+    const toutesLesLigues = [...(contenu?.leagues || [])];
+
+    for (let page = 2; page <= totalPages; page++) {
+      const resultat = await interrogerPulseScore(
+        `/results/leagues?sport=soccer&page=${page}&limit=50`
+      );
+
+      if (resultat.succes && Array.isArray(resultat.reponse?.leagues)) {
+        toutesLesLigues.push(...resultat.reponse.leagues);
+      }
+    }
+
+    const motsCles = /fifa|e.?football|e.?soccer|esoccer|virtual|volta|fc\s?2[3-6]/i;
+
+    const liguesFifa = toutesLesLigues.filter(ligue =>
+      motsCles.test(ligue.name || '')
+    );
+
+    res.json({
+      succes: true,
+      diagnostic: 'Recherche automatique des ligues FIFA',
+      pages_parcourues: totalPages,
+      total_ligues: toutesLesLigues.length,
+      ligues_detectees: liguesFifa.length,
+      ligues: liguesFifa
+    });
+
+  } catch (error) {
+    res.status(503).json({
+      succes: false,
+      erreur: error.message
+    });
+  }
+});
+
+app.get('/api/diagnostic-fifa23-final', async (req, res) => {
+  try {
+    const ligue = encodeURIComponent('FIFA 23. Volta daily league');
+
+    const resultat = await interrogerPulseScore(
+      `/results?sport=soccer&league=${ligue}&page=1&limit=20`
+    );
+
+    const contenu = resultat.reponse;
+    const donnees = contenu?.results;
+
+    res.json({
+      succes: resultat.succes,
+      diagnostic: 'Résultats FIFA 23',
+      statut_http: resultat.statut_http,
+      total: contenu?.total ?? null,
+      nombre_donnees: Array.isArray(donnees) ? donnees.length : 0,
+      matchs: Array.isArray(donnees) ? donnees : [],
+      erreur: resultat.succes ? null : contenu
+    });
+
+  } catch (error) {
+    res.status(503).json({
+      succes: false,
+      erreur: error.message
+    });
+  }
+});
+
+// =====================================
+// VERIFICATION RESULTAT FINAL FIFA 23
+// =====================================
+
+app.get('/api/test-resultat-final-fifa23', async (req, res) => {
+  try {
+    const resultat = await interrogerPulseScore(
+      '/results/events/776558541'
+    );
+
+    res.json({
+      succes: resultat.succes,
+      diagnostic: 'Vérification résultat final FIFA 23',
+      statut_http: resultat.statut_http,
+      evenement: resultat.reponse,
+      erreur: resultat.succes ? null : resultat.reponse
+    });
+
+  } catch (error) {
+    res.status(503).json({
+      succes: false,
+      erreur: error.message
+    });
+  }
+});
+
+app.get('/api/test-statut-fifa23', async (req, res) => {
+  try {
+    const resultat = await interrogerPulseScore(
+      '/results/events/776629907'
+    );
+
+    res.json({
+      succes: resultat.succes,
+      statut_http: resultat.statut_http,
+      diagnostic: 'Statut événement FIFA 23',
+      evenement: resultat.reponse?.data ?? null
+    });
+
+  } catch (error) {
+    res.status(503).json({
+      succes: false,
+      erreur: error.message
+    });
+  }
+});
+
+app.get('/api/test-anciens-fifa23', async (req, res) => {
+  try {
+    const resultat = await interrogerPulseScore(
+      '/results?sport=soccer&league=FIFA%2023.%20Volta%20daily%20league&page=5&limit=20'
+    );
+
+    const donnees = resultat.reponse?.results || [];
+
+    res.json({
+      succes: resultat.succes,
+      statut_http: resultat.statut_http,
+      diagnostic: 'Anciens événements FIFA 23',
+      total: resultat.reponse?.total ?? null,
+      page: resultat.reponse?.page ?? null,
+      nombre: donnees.length,
+      matchs: donnees
+    });
+
+  } catch (error) {
+    res.status(503).json({
+      succes: false,
+      erreur: error.message
+    });
+  }
+});
+
+// =====================================
+// HISTORIQUE ET STATISTIQUES FIFA 23
+// =====================================
+
+app.get('/api/statistiques-fifa23', async (req, res) => {
+  try {
+      

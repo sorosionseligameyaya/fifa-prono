@@ -421,8 +421,13 @@
       if (bouton.dataset.page === 'matchs') {
         afficherMatchs();
       }
+
+      if (bouton.dataset.page === 'analyses') {
+        chargerEquipesFifa();
+      }
     });
   });
+  
 
   // CREATION SECURISEE D'UN ELEMENT TEXTE
   function creerElement(tag, classe, contenu) {

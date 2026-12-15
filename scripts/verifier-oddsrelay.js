@@ -25,7 +25,8 @@ const fc25 = evenementVersFifa({
 });
 assert.equal(fc25.id, 'or_evt_123');
 assert.match(fc25.league, /fc_25/i);
-assert.equal(fc25.bookmaker, '1xbet');
+assert.equal(fc25.source, 'OddsRelay');
+assert.equal(fc25.bookmaker_verifie, false);
 
 assert.equal(evenementVersFifa({
   id: 'generic',

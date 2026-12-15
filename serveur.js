@@ -1047,26 +1047,26 @@ app.get('/api/statistiques-fifa23', async (req, res) => {
       await attendre(250);
     }
 
-    if (poolNeon) {
-      const cacheApresAttente = await poolNeon.query(
-        'SELECT donnees, updated_at FROM fifa23_cache WHERE id = 1'
-      );
-      if (cacheApresAttente.rows.length > 0) {
-        const age = Date.now() -
-          new Date(cacheApresAttente.rows[0].updated_at).getTime();
-        if (Number.isFinite(age) && age >= 0 && age < FIFA23_CACHE_TTL_MS) {
-          return res.json({
-            ...cacheApresAttente.rows[0].donnees,
-            source_cache: 'Neon PostgreSQL',
-            age_cache_ms: age,
-            cache_frais: true
-          });
-        }
-      }
-    }
-
     fifa23StatsRefreshEnCours = true;
     try {
+      if (poolNeon) {
+        const cacheApresAttente = await poolNeon.query(
+          'SELECT donnees, updated_at FROM fifa23_cache WHERE id = 1'
+        );
+        if (cacheApresAttente.rows.length > 0) {
+          const age = Date.now() -
+            new Date(cacheApresAttente.rows[0].updated_at).getTime();
+          if (Number.isFinite(age) && age >= 0 && age < FIFA23_CACHE_TTL_MS) {
+            return res.json({
+              ...cacheApresAttente.rows[0].donnees,
+              source_cache: 'Neon PostgreSQL',
+              age_cache_ms: age,
+              cache_frais: true
+            });
+          }
+        }
+      }
+
 const nomLigue = encodeURIComponent(
   'FIFA 23. Volta daily league'
 );

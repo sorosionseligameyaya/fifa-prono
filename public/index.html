@@ -5,7 +5,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#101827">
-  <title>FIFA PRONO V4.2.0</title>
+  <title>FIFA PRONO V4.3.0</title>
 
   <style>
     :root {
@@ -280,8 +280,8 @@
     <div class="hero">
       <h1>Bienvenue sur FIFA PRONO</h1>
       <p>
-        Plateforme indépendante d'analyse du football virtuel 1xBet.
-        Les matchs sont récupérés depuis PulseScore.
+        Plateforme d'analyse des compétitions e-sport FIFA et EA Sports FC.
+        Les autres sports virtuels sont exclus des analyses.
       </p>
     </div>
 
@@ -309,20 +309,19 @@
   <!-- MATCHS -->
   <section id="matchs" class="page hidden">
 
-    <h2>Matchs virtuels</h2>
+    <h2>Matchs FIFA / EA Sports FC</h2>
 
     <p class="muted">
-      Matchs réellement récupérés depuis PulseScore.
+      Compétitions FIFA 23, FC 24, FC 25, FC 26 et formats associés.
     </p>
 
     <select id="filtre-categorie" class="filter">
       <option value="">Toutes les catégories</option>
-      <option value="FIFA 3x3">FIFA 3x3</option>
-      <option value="FIFA 2x4">FIFA 2x4</option>
-      <option value="FIFA 4x4">FIFA 4x4</option>
-      <option value="Autres championnats virtuels">
-        Autres championnats virtuels
-      </option>
+      <option value="FIFA 23">FIFA 23</option>
+      <option value="FC 24">FC 24</option>
+      <option value="FC 25">FC 25</option>
+      <option value="FC 26">FC 26</option>
+      <option value="Autres FIFA / EA FC">Autres FIFA / EA FC</option>
     </select>
 
     <div id="liste-matchs" class="card">
@@ -388,7 +387,7 @@
 </main>
 
 <footer>
-  FIFA PRONO · Version <span id="version">4.1.2</span>
+  FIFA PRONO · Version <span id="version">4.3.0</span>
   · Aucun pari n'est garanti.
 </footer>
 
@@ -400,10 +399,11 @@
   let tousLesMatchs = [];
 
   const categories = [
-    'FIFA 3x3',
-    'FIFA 2x4',
-    'FIFA 4x4',
-    'Autres championnats virtuels'
+    'FIFA 23',
+    'FC 24',
+    'FC 25',
+    'FC 26',
+    'Autres FIFA / EA FC'
   ];
 
   // NAVIGATION
@@ -535,6 +535,8 @@
 
       infos.textContent =
         'Championnat : ' + (match.championnat || 'Non renseigné') +
+        '\nÉdition : ' + (match.edition || match.categorie || 'Non précisée') +
+        '\nFormat : ' + (match.format || 'Non précisé') +
         '\nCatégorie : ' + (match.categorie || 'Non classée') +
         '\nDate : ' + formaterDate(match.date) +
         '\nIdentifiant : ' + (match.id || 'Non disponible');

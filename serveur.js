@@ -12,6 +12,7 @@ const planifierPagination = require('./lib/planifier-pagination');
 const dedoublonnerEvenements = require('./lib/dedoublonner-evenements');
 const evaluerDiagnostic = require('./lib/evaluer-diagnostic');
 const estQuotaMensuelEpuise = require('./lib/quota-mensuel');
+const { extraireChampionnat: extraireChampionnatFifa, extraireEquipes, identifierFifaEsport, estMatchFifaEsport, normaliserMatchFifa } = require('./lib/classifier-fifa-esport');
 
 const app = express();
 const PORT = process.env.PORT || 10000;
@@ -30,16 +31,17 @@ app.use(express.json({ limit: '100kb' }));
 app.use(express.static(path.join(__dirname, 'public')));
 
 // =====================================
-// FIFA PRONO V4.2.0
+// FIFA PRONO V4.3.0
 // =====================================
 
 const API_BASE = 'https://api.pulsescore.net/api/onexbet';
 
 const CATEGORIES = [
-  'FIFA 3x3',
-  'FIFA 2x4',
-  'FIFA 4x4',
-  'Autres championnats virtuels'
+  'FIFA 23',
+  'FC 24',
+  'FC 25',
+  'FC 26',
+  'Autres FIFA / EA FC'
 ];
 
 const CACHE_MS = 45000;
@@ -52,7 +54,7 @@ const DELAI_API_MS = 5000;
 
 const etat = {
   nom: 'FIFA PRONO',
-  version: '4.2.0',
+  version: '4.3.0',
   source: 'PulseScore',
   quotaMensuelEpuise: false,
   quotaBloqueDepuis: null,
@@ -171,110 +173,31 @@ function premierTexte(...valeurs) {
 }
 
 function extraireChampionnat(e) {
-  return premierTexte(
-    e.league,
-    e.leagueName,
-    e.tournament,
-    e.competition,
-    e.championship
-  );
+  return extraireChampionnatFifa(e);
 }
 
 function extraireEquipe(e, cote) {
-  if (cote === 'domicile') {
-    return premierTexte(
-      e.home,
-      e.homeTeam,
-      e.team1,
-      e.player1
-    );
-  }
-
-  return premierTexte(
-    e.away,
-    e.awayTeam,
-    e.team2,
-    e.player2
-  );
+  const equipes = extraireEquipes(e);
+  return cote === 'domicile' ? equipes.domicile : equipes.exterieur;
 }
 
 // =====================================
-// IDENTIFICATION DU FORMAT
+// IDENTIFICATION STRICTE FIFA / EA FC
 // =====================================
 
 function identifierCategorie(e) {
-  const championnat = extraireChampionnat(e);
-
-  const format = e.format &&
-    typeof e.format === 'object'
-      ? e.format
-      : {};
-
-  const informations = [
-    championnat,
-    texte(e.home),
-    texte(e.away),
-    texte(format.name),
-    texte(format.title),
-    texte(format.kind),
-    texte(format.mode),
-    texte(format.description)
-  ].join(' ').toLowerCase();
-
-  if (/(?:fifa\s*)?3\s*(?:x|v|vs)\s*3|3x3/.test(informations)) {
-    return {
-      categorie: 'FIFA 3x3',
-      niveau: 'EXPLICITE'
-    };
-  }
-
-  if (/(?:fifa\s*)?2\s*(?:x|v|vs)\s*4|2x4/.test(informations)) {
-    return {
-      categorie: 'FIFA 2x4',
-      niveau: 'EXPLICITE'
-    };
-  }
-
-  if (/(?:fifa\s*)?4\s*(?:x|v|vs)\s*4|4x4/.test(informations)) {
-    return {
-      categorie: 'FIFA 4x4',
-      niveau: 'EXPLICITE'
-    };
-  }
-
+  const identification = identifierFifaEsport(e);
   return {
-    categorie: 'Autres championnats virtuels',
-    niveau: 'NON_IDENTIFIE'
+    categorie: identification.categorie || 'Autres FIFA / EA FC',
+    niveau: identification.reconnu ? 'EXPLICITE' : 'NON_IDENTIFIE',
+    edition: identification.edition,
+    format: identification.format
   };
 }
 
-// =====================================
-// DETECTION DES MATCHS VIRTUELS
-// =====================================
-
+// Les autres sports virtuels (Golden Race, etc.) sont volontairement exclus.
 function estVirtuel(e) {
-  const championnat = extraireChampionnat(e);
-
-  const format = e.format &&
-    typeof e.format === 'object'
-      ? e.format
-      : {};
-
-  const informations = [
-    championnat,
-    texte(e.home),
-    texte(e.away),
-    texte(format.kind)
-  ].join(' ');
-
-  return (
-    e.isVirtual === true ||
-    e.isEsports === true ||
-    format.kind === 'esports' ||
-    format.kind === 'simulated' ||
-    /esports|e-sports|virtual|cyber football|fifa|fc\s*2[0-9]/i
-      .test(informations)
-  );
+  return estMatchFifaEsport(e);
 }
 
 // =====================================
@@ -282,45 +205,7 @@ function estVirtuel(e) {
 // =====================================
 
 function normaliserMatch(e) {
-  const championnat = extraireChampionnat(e);
-
-  const domicile = extraireEquipe(e, 'domicile');
-  const exterieur = extraireEquipe(e, 'exterieur');
-
-  if (!domicile || !exterieur) {
-    return null;
-  }
-
-  const identification = identifierCategorie(e);
-
-  return {
-    id: String(
-      e.eventId ??
-      e.id ??
-      ''
-    ),
-
-    domicile,
-    exterieur,
-    championnat,
-
-    categorie: identification.categorie,
-    identification_format: identification.niveau,
-
-    format: e.format || null,
-
-    date:
-      e.startTime ??
-      e.startDate ??
-      e.date ??
-      e.time ??
-      null,
-
-    statut: 'A_VERIFIER',
-    resultat_verifie: false,
-
-    source: 'PulseScore'
-  };
+  return normaliserMatchFifa(e, 'PulseScore');
 }
 
 // =====================================
@@ -518,7 +403,7 @@ async function actualiserMatchs(force = false) {
       }
 
       console.log(
-        'FIFA PRONO V4.2.0 : ' +
+        'FIFA PRONO V4.3.0 : ' +
         matchs.length +
         ' matchs virtuels récupérés.'
       );
@@ -1890,7 +1775,7 @@ restaurationRuntime = restaurerEtatRuntime().catch(error => {
 
 app.listen(PORT, '0.0.0.0', () => {
   console.log(
-    'FIFA PRONO V4.2.0 démarré sur le port ' + PORT
+    'FIFA PRONO V4.3.0 démarré sur le port ' + PORT
   );
 
   if (!process.env.PULSESCORE_API_KEY) {

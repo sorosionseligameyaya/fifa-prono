@@ -9,6 +9,7 @@ const { normaliserNomEquipe, chercherEquipe } = require('./lib/recherche-equipe'
 const validerEquipes = require('./lib/valider-equipes');
 const evaluerAgeCache = require('./lib/evaluer-age-cache');
 const planifierPagination = require('./lib/planifier-pagination');
+const dedoublonnerEvenements = require('./lib/dedoublonner-evenements');
 
 const app = express();
 const PORT = process.env.PORT || 10000;
@@ -48,7 +49,7 @@ const DELAI_API_MS = 5000;
 
 const etat = {
   nom: 'FIFA PRONO',
-  version: '3.7.0',
+  version: '3.8.0',
   source: 'PulseScore',
   donneesVerifiees: false,
   matchsAnalyses: 0,
@@ -1237,15 +1238,7 @@ const filtres = evenements.filter(e => {
     Number.isSafeInteger(butsExterieur);
 });
 
-const uniques = new Map();
-
-for (const e of filtres) {
-  if (e.eventId) {
-    uniques.set(String(e.eventId), e);
-  }
-}
-
-const matchsHistoriques = Array.from(uniques.values());
+const matchsHistoriques = dedoublonnerEvenements(filtres);
 
 // Ne jamais remplacer un cache exploitable par une archive vide ou invalide.
 if (matchsHistoriques.length === 0) {

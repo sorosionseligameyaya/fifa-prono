@@ -1350,28 +1350,50 @@ app.get('/api/analyse-fifa23', async (req, res) => {
     }
 
     const normaliserNomEquipe = nom =>
-      nom.normalize('NFKC')
+      String(nom || '')
+        .normalize('NFKD')
+        .replace(/[\\u0300-\\u036f]/g, '')
         .trim()
         .replace(/\\s+/g, ' ')
         .toLocaleLowerCase('fr');
 
-    const trouverEquipe = nom => {
+    const chercherEquipe = nom => {
       const cible = normaliserNomEquipe(nom);
       const correspondances = donnees.statistiques.filter(
-        e => normaliserNomEquipe(e.equipe) === cible
+        e => e && typeof e.equipe === 'string' &&
+          normaliserNomEquipe(e.equipe) === cible
       );
-      return correspondances.length === 1 ? correspondances[0] : null;
+      return correspondances;
     };
 
-    const a = trouverEquipe(equipe1);
-    const b = trouverEquipe(equipe2);
+    const correspondancesA = chercherEquipe(equipe1);
+    const correspondancesB = chercherEquipe(equipe2);
+
+    if (normaliserNomEquipe(equipe1) === normaliserNomEquipe(equipe2)) {
+      return res.status(400).json({
+        succes: false,
+        erreur: 'Les deux noms désignent la même équipe.'
+      });
+    }
+
+    if (correspondancesA.length > 1 || correspondancesB.length > 1) {
+      return res.status(409).json({
+        succes: false,
+        erreur: 'Nom d’équipe ambigu après normalisation. Utilise le nom exact affiché dans la liste.'
+      });
+    }
+
+    const a = correspondancesA[0];
+    const b = correspondancesB[0];
 
     if (!a || !b) {
       return res.status(404).json({
         succes: false,
         erreur: 'Équipe introuvable.',
         equipes_disponibles:
-          donnees.statistiques.map(e => e.equipe)
+          donnees.statistiques
+            .filter(e => e && typeof e.equipe === 'string')
+            .map(e => e.equipe)
       });
     }
 

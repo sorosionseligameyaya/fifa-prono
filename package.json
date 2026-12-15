@@ -5,7 +5,7 @@
   "main": "serveur.js",
   "scripts": {
     "start": "node serveur.js",
-    "test": "node --check serveur.js"
+    "test": "node --check serveur.js && node scripts/verifier-interface.js"
   },
   "dependencies": {
     "express": "^4.21.2",

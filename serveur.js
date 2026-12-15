@@ -1067,9 +1067,19 @@ if (!Array.isArray(contenu?.results)) {
 
 const totalAnnonce = Number(contenu.total) || 0;
 
-const totalPages = totalAnnonce > 0
+const totalPagesAnnoncees = totalAnnonce > 0
   ? Math.ceil(totalAnnonce / limite)
-  : Number(contenu.totalPages) || 1;
+  : Math.max(1, Number(contenu.totalPages) || 1);
+
+// Garde-fou : 12 pages = 240 événements maximum par actualisation.
+// Cela protège le quota PulseScore (500 appels/mois) en cas de total
+// anormalement élevé ou d'une réponse API incohérente.
+const MAX_PAGES_PAR_ACTUALISATION = 12;
+const totalPages = Math.min(
+  totalPagesAnnoncees,
+  MAX_PAGES_PAR_ACTUALISATION
+);
+const archiveComplete = totalPagesAnnoncees <= MAX_PAGES_PAR_ACTUALISATION;
 
 let evenements = [...contenu.results];
 const pagesRecues = [1];
@@ -1097,14 +1107,25 @@ for (let page = 2; page <= totalPages; page++) {
   pagesRecues.push(page);
 }
 
-const filtres = evenements.filter(e =>
-  e &&
-  e.isVirtual === true &&
-  e.format?.kind === 'esports' &&
-  e.league === 'FIFA 23. Volta daily league' &&
-  /^\d+$/.test(String(e.score?.home)) &&
-  /^\d+$/.test(String(e.score?.away))
-);
+const filtres = evenements.filter(e => {
+  if (
+    !e ||
+    e.isVirtual !== true ||
+    e.format?.kind !== 'esports' ||
+    e.league !== 'FIFA 23. Volta daily league' ||
+    typeof e.home !== 'string' ||
+    !e.home.trim() ||
+    typeof e.away !== 'string' ||
+    !e.away.trim() ||
+    !/^\d+$/.test(String(e.score?.home)) ||
+    !/^\d+$/.test(String(e.score?.away))
+  ) return false;
+
+  const butsDomicile = Number(e.score.home);
+  const butsExterieur = Number(e.score.away);
+  return Number.isSafeInteger(butsDomicile) &&
+    Number.isSafeInteger(butsExterieur);
+});
 
 const uniques = new Map();
 
@@ -1214,12 +1235,17 @@ const donneesStatistiques = {
   diagnostic: 'Statistiques historiques FIFA 23',
   source: 'PulseScore',
   ligue: 'FIFA 23. Volta daily league',
-  pages_parcourues: totalPages,
+  pages_parcourues: pagesRecues.length,
+  pages_annoncees: totalPagesAnnoncees,
+  archive_complete: archiveComplete,
   total_evenements_recus: evenements.length,
   total_matchs_exploites: matchsHistoriques.length,
   total_equipes: statistiques.length,
-  avertissement:
-    'Données issues de l’archive /results. Le statut final individuel n’est pas exposé explicitement.',
+  avertissement: archiveComplete
+    ? 'Données issues de l’archive /results. Le statut final individuel n’est pas exposé explicitement : statistiques indicatives.'
+    : 'Archive partielle : seules les ' + MAX_PAGES_PAR_ACTUALISATION +
+      ' premières pages sur ' + totalPagesAnnoncees +
+      ' ont été consultées pour protéger le quota PulseScore. Le statut final individuel n’est pas exposé explicitement : statistiques indicatives.',
   statistiques
 };
 

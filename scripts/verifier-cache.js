@@ -2,6 +2,7 @@
 
 const assert = require('node:assert/strict');
 const cacheStatistiquesValide = require('../lib/validation-statistiques');
+const evaluerQualiteDonnees = require('../lib/evaluer-qualite-donnees');
 
 const equipe = {
   equipe: 'PSG (Revs)',
@@ -89,4 +90,13 @@ assert.equal(
   'une archive qui n’est pas un tableau doit être rejetée'
 );
 
-process.stdout.write('Vérification des caches historiques : 11 tests réussis.\\n');
+
+assert.equal(evaluerQualiteDonnees({ matchsEquipe1: 15, matchsEquipe2: 18 }).niveau_echantillon, 'correct');
+assert.equal(evaluerQualiteDonnees({ matchsEquipe1: 12, matchsEquipe2: 18 }).niveau_echantillon, 'limite');
+assert.equal(evaluerQualiteDonnees({ matchsEquipe1: 8, matchsEquipe2: 18 }).niveau_echantillon, 'faible');
+assert.equal(evaluerQualiteDonnees({ matchsEquipe1: 0, matchsEquipe2: 18 }).niveau_echantillon, 'invalide');
+assert.equal(evaluerQualiteDonnees({ matchsEquipe1: 15, matchsEquipe2: 18, archiveComplete: false }).archive_partielle, true);
+assert.equal(evaluerQualiteDonnees({ matchsEquipe1: 15, matchsEquipe2: 18, cachePerime: true }).cache_perime, true);
+assert.equal(evaluerQualiteDonnees({ matchsEquipe1: 15, matchsEquipe2: 18, archiveComplete: false, cachePerime: true }).avertissements.length, 2);
+
+process.stdout.write('Vérifications des données historiques : 18 tests réussis.\\n');

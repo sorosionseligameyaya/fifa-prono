@@ -7,6 +7,7 @@ const { normaliserNomEquipe, chercherEquipe } = require('../lib/recherche-equipe
 const validerEquipes = require('../lib/valider-equipes');
 const evaluerAgeCache = require('../lib/evaluer-age-cache');
 const planifierPagination = require('../lib/planifier-pagination');
+const dedoublonnerEvenements = require('../lib/dedoublonner-evenements');
 
 const equipe = {
   equipe: 'PSG (Revs)',
@@ -147,4 +148,17 @@ assert.equal(planifierPagination({ total: 1000 }, 20, 12).pages_a_lire, 12);
 assert.equal(planifierPagination({ total: 1000 }, 20, 12).archive_complete, false);
 assert.equal(planifierPagination({ total: 60 }, 0, 0).limite, 20);
 
-process.stdout.write('Vérifications FIFA PRONO : 50 tests réussis.\\n');
+
+// Intégrité des identifiants d'événements et suppression des doublons.
+assert.deepEqual(dedoublonnerEvenements([
+  { eventId: 1, score: 1 }, { eventId: 2 }, { eventId: 1, score: 2 }
+]), [{ eventId: 1, score: 2 }, { eventId: 2 }]);
+assert.equal(dedoublonnerEvenements([{ eventId: '  ' }, { eventId: null }]).length, 0);
+assert.equal(dedoublonnerEvenements([{ eventId: 0 }]).length, 1);
+assert.equal(dedoublonnerEvenements([{ eventId: '7' }, { eventId: 7 }]).length, 1);
+assert.equal(dedoublonnerEvenements([null, 5, 'x', { eventId: 'A' }]).length, 1);
+assert.deepEqual(dedoublonnerEvenements(null), []);
+assert.deepEqual(dedoublonnerEvenements({}), []);
+assert.equal(dedoublonnerEvenements([{ eventId: ' x ' }, { eventId: 'x' }]).length, 1);
+
+process.stdout.write('Vérifications FIFA PRONO : 58 tests réussis.\\n');

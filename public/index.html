@@ -354,7 +354,7 @@
         Analyser les deux équipes
       </button>
 
-      <p id="message-analyse-fifa" class="muted">
+      <p id="message-analyse-fifa" class="muted" aria-live="polite">
         Chargement des équipes...
       </p>
     </div>
@@ -687,8 +687,35 @@
       }
 
       equipesFifaChargees = true;
-      message.textContent =
-        select1.options.length + ' équipes disponibles.';
+
+      const ageCache = Number(data.age_cache_ms);
+      const ageLisible = Number.isFinite(ageCache) && ageCache >= 0
+        ? ageCache < 60000
+          ? 'moins d’une minute'
+          : ageCache < 3600000
+            ? Math.floor(ageCache / 60000) + ' min'
+            : Math.floor(ageCache / 3600000) + ' h'
+        : null;
+
+      const etatCache = data.cache_perime_utilise
+        ? 'Cache ancien utilisé — actualisation indisponible'
+        : data.cache_frais
+          ? 'Cache Neon à jour'
+          : 'Données récupérées depuis PulseScore';
+
+      const etatArchive = data.archive_complete === false
+        ? 'Archive partielle (' + (data.pages_parcourues || 0) +
+          '/' + (data.pages_annoncees || '?') + ' pages)'
+        : data.archive_complete === true
+          ? 'Archive complète selon les pages annoncées'
+          : null;
+
+      message.textContent = [
+        select1.options.length + ' équipes disponibles.',
+        etatCache,
+        ageLisible ? 'Âge : ' + ageLisible : null,
+        etatArchive
+      ].filter(Boolean).join(' · ');
 
     } catch (error) {
       message.textContent =

@@ -5,7 +5,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#101827">
-  <title>FIFA PRONO V4.1.2</title>
+  <title>FIFA PRONO V4.2.0</title>
 
   <style>
     :root {
@@ -591,10 +591,9 @@
       afficherCategories();
       afficherMatchs();
 
-      document.getElementById('etat-source').textContent =
-        'Source : PulseScore | ' +
-        tousLesMatchs.length +
-        ' matchs virtuels récupérés.';
+      document.getElementById('etat-source').textContent = data.cache_secours
+        ? 'MODE SECOURS : cache Neon récent · ' + tousLesMatchs.length + ' matchs. Quota PulseScore épuisé.'
+        : 'Source : PulseScore | ' + tousLesMatchs.length + ' matchs virtuels récupérés.';
 
     } catch (error) {
 
@@ -635,7 +634,10 @@
       const zoneEtat = document.getElementById('etat-source');
       const pulse = data.pulseScore || {};
 
-      if (pulse.dernierStatutHttp === 429) {
+      if (data.quota_mensuel_epuise) {
+        zoneEtat.textContent = 'QUOTA MENSUEL PULSESCORE ÉPUISÉ. Les appels sont bloqués pour protéger le quota. ' +
+          (data.cache_matchs_perime ? 'Aucun cache de matchs assez récent pour pronostiquer.' : 'Le cache Neon récent peut être consulté avec avertissement.');
+      } else if (pulse.dernierStatutHttp === 429) {
         const details = [
           pulse.message || 'Limitation de requêtes par PulseScore.',
           pulse.retryAfter ? 'Nouvel essai indiqué : ' + pulse.retryAfter + '.' : '',

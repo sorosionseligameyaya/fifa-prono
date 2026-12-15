@@ -3,7 +3,7 @@ name: FIFA PRONO tests
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, fifa-prono-v4.3.0-fifa-classifier]
 
 jobs:
   test:

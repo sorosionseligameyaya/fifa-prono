@@ -790,10 +790,25 @@
       );
       resultat.appendChild(avantages);
 
+      const avertissements = [
+        data.avertissement,
+        data.avertissement_cache
+      ].filter(Boolean);
+
+      if (data.cache_perime_utilise) {
+        const alerteCache = creerElement(
+          'p',
+          'notice',
+          'MODE SECOURS : anciennes statistiques du cache affichées. Vérifie leur date avant toute utilisation.'
+        );
+        resultat.appendChild(alerteCache);
+      }
+
       const avertissement = creerElement(
         'p',
         'notice',
-        data.avertissement || 'Ces chiffres décrivent le passé et ne garantissent aucun résultat.'
+        avertissements.join(' ')
+          || 'Ces chiffres décrivent le passé et ne garantissent aucun résultat.'
       );
       resultat.appendChild(avertissement);
 

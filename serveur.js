@@ -8,6 +8,7 @@ const evaluerQualiteDonnees = require('./lib/evaluer-qualite-donnees');
 const { normaliserNomEquipe, chercherEquipe } = require('./lib/recherche-equipe');
 const validerEquipes = require('./lib/valider-equipes');
 const evaluerAgeCache = require('./lib/evaluer-age-cache');
+const planifierPagination = require('./lib/planifier-pagination');
 
 const app = express();
 const PORT = process.env.PORT || 10000;
@@ -47,7 +48,7 @@ const DELAI_API_MS = 5000;
 
 const etat = {
   nom: 'FIFA PRONO',
-  version: '3.6.0',
+  version: '3.7.0',
   source: 'PulseScore',
   donneesVerifiees: false,
   matchsAnalyses: 0,
@@ -1176,21 +1177,18 @@ if (!Array.isArray(contenu?.results)) {
   });
 }
 
-const totalAnnonce = Number(contenu.total) || 0;
-
-const totalPagesAnnoncees = totalAnnonce > 0
-  ? Math.ceil(totalAnnonce / limite)
-  : Math.max(1, Number(contenu.totalPages) || 1);
-
-// Garde-fou : 12 pages = 240 événements maximum par actualisation.
-// Cela protège le quota PulseScore (500 appels/mois) en cas de total
-// anormalement élevé ou d'une réponse API incohérente.
+// Garde-fou : 12 pages maximum par actualisation pour maîtriser
+// le quota PulseScore. Le calcul est isolé et couvert par des tests.
 const MAX_PAGES_PAR_ACTUALISATION = 12;
-const totalPages = Math.min(
-  totalPagesAnnoncees,
+const planPagination = planifierPagination(
+  contenu,
+  limite,
   MAX_PAGES_PAR_ACTUALISATION
 );
-const archiveComplete = totalPagesAnnoncees <= MAX_PAGES_PAR_ACTUALISATION;
+const totalAnnonce = planPagination.total_annonce;
+const totalPagesAnnoncees = planPagination.pages_annoncees;
+const totalPages = planPagination.pages_a_lire;
+const archiveComplete = planPagination.archive_complete;
 
 let evenements = [...contenu.results];
 const pagesRecues = [1];

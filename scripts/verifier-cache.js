@@ -5,6 +5,7 @@ const cacheStatistiquesValide = require('../lib/validation-statistiques');
 const evaluerQualiteDonnees = require('../lib/evaluer-qualite-donnees');
 const { normaliserNomEquipe, chercherEquipe } = require('../lib/recherche-equipe');
 const validerEquipes = require('../lib/valider-equipes');
+const evaluerAgeCache = require('../lib/evaluer-age-cache');
 
 const equipe = {
   equipe: 'PSG (Revs)',
@@ -120,4 +121,15 @@ assert.equal(validerEquipes('Équipe A', 'Equipe A').valide, false);
 assert.equal(validerEquipes('PSG' + String.fromCharCode(10) + 'X', 'Milan').valide, false);
 assert.equal(validerEquipes('PSG', 'Milan').valide, true);
 
-process.stdout.write('Vérifications FIFA PRONO : 33 tests réussis.\\n');
+
+// Fraîcheur et validité temporelle du cache.
+assert.deepEqual(evaluerAgeCache(1000, 2000, 5000), { valide: true, age_ms: 1000, frais: true });
+assert.equal(evaluerAgeCache(1000, 6000, 5000).frais, false);
+assert.equal(evaluerAgeCache(1000, 6000, 5000).age_ms, 5000);
+assert.equal(evaluerAgeCache('date invalide', 6000, 5000).valide, false);
+assert.equal(evaluerAgeCache(7000, 6000, 5000).valide, false);
+assert.equal(evaluerAgeCache(1000, 2000, 0).valide, false);
+assert.equal(evaluerAgeCache(1000, Infinity, 5000).valide, false);
+assert.equal(evaluerAgeCache(1000, 2000, 5000).frais, true);
+
+process.stdout.write('Vérifications FIFA PRONO : 41 tests réussis.\\n');

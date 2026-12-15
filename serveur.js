@@ -50,8 +50,17 @@ const DELAI_API_MS = 5000;
 
 const etat = {
   nom: 'FIFA PRONO',
-  version: '4.1.0',
+  version: '4.1.1',
   source: 'PulseScore',
+  pulseScore: {
+    dernierStatutHttp: null,
+    message: null,
+    retryAfter: null,
+    quotaLimite: null,
+    quotaRestant: null,
+    quotaReset: null,
+    date: null
+  },
   donneesVerifiees: false,
   matchsAnalyses: 0,
   totalSource: 0,
@@ -244,6 +253,17 @@ function normaliserMatch(e) {
 // APPEL PULSESCORE
 // =====================================
 
+function messageErreurPulseScore(reponse, statut) {
+  if (typeof reponse === 'string' && reponse.trim()) return reponse.trim().slice(0, 300);
+  if (reponse && typeof reponse === 'object') {
+    const message = premierTexte(reponse.message, reponse.error, reponse.detail, reponse.description);
+    if (message) return message.slice(0, 300);
+  }
+  return statut === 429
+    ? 'Limitation PulseScore : quota ou fréquence de requêtes dépassé.'
+    : 'Réponse HTTP ' + statut + ' de PulseScore.';
+}
+
 async function interrogerPulseScore(chemin) {
   const key = process.env.PULSESCORE_API_KEY;
 
@@ -278,11 +298,27 @@ async function interrogerPulseScore(chemin) {
       contenu = null;
     }
 
-    return {
+    const metadonnees = {
       statut_http: response.status,
       succes: response.ok,
-      reponse: contenu
+      reponse: contenu,
+      retry_after: response.headers.get('retry-after'),
+      quota_limite: response.headers.get('x-ratelimit-limit'),
+      quota_restant: response.headers.get('x-ratelimit-remaining'),
+      quota_reset: response.headers.get('x-ratelimit-reset')
     };
+
+    etat.pulseScore = {
+      dernierStatutHttp: metadonnees.statut_http,
+      message: response.ok ? null : messageErreurPulseScore(contenu, response.status),
+      retryAfter: metadonnees.retry_after,
+      quotaLimite: metadonnees.quota_limite,
+      quotaRestant: metadonnees.quota_restant,
+      quotaReset: metadonnees.quota_reset,
+      date: new Date().toISOString()
+    };
+
+    return metadonnees;
   });
 
   fileRequetesPulseScore = execution.then(
@@ -303,11 +339,15 @@ async function recupererEvenements() {
   );
 
   if (resultat.statut_http === 429) {
-    throw new Error('Limite PulseScore atteinte (429).');
+    const message = messageErreurPulseScore(resultat.reponse, 429);
+    const attente = resultat.retry_after
+      ? ' Réessai indiqué dans : ' + resultat.retry_after + '.'
+      : '';
+    throw new Error('PulseScore 429 : ' + message + attente);
   }
 
   if (!resultat.succes) {
-    throw new Error('Erreur PulseScore HTTP ' + resultat.statut_http);
+    throw new Error('PulseScore : ' + messageErreurPulseScore(resultat.reponse, resultat.statut_http));
   }
 
   const data = resultat.reponse;
@@ -358,11 +398,13 @@ async function actualiserMatchs(force = false) {
 
       matchs = Array.from(uniques.values());
 
-      etat.donneesVerifiees = true;
+      etat.donneesVerifiees = matchs.length > 0;
       etat.matchsAnalyses = matchs.length;
       etat.totalSource = resultat.totalSource;
       etat.dernierControle = new Date().toISOString();
-      etat.derniereErreur = null;
+      etat.derniereErreur = matchs.length > 0
+        ? null
+        : 'Aucun match virtuel exploitable reçu : données non validées.';
 
       dernierChargement = Date.now();
 
@@ -468,6 +510,8 @@ app.get('/api/diagnostic', (req, res) => {
     projet: etat.nom,
     version: etat.version,
     date: new Date().toISOString(),
+    pulseScore: { ...etat.pulseScore },
+    derniere_erreur_source: etat.derniereErreur,
     ...diagnostic
   });
 });
@@ -493,6 +537,7 @@ app.get('/api/statut', (req, res) => {
 
     dernier_controle: etat.dernierControle,
     derniere_erreur: etat.derniereErreur,
+    pulseScore: { ...etat.pulseScore },
 
     categories: CATEGORIES
   });

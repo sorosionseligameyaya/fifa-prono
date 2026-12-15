@@ -147,4 +147,4 @@ assert.equal(planifierPagination({ total: 1000 }, 20, 12).pages_a_lire, 12);
 assert.equal(planifierPagination({ total: 1000 }, 20, 12).archive_complete, false);
 assert.equal(planifierPagination({ total: 60 }, 0, 0).limite, 20);
 
-process.stdout.write('Vérifications FIFA PRONO : 49 tests réussis.\\n');
+process.stdout.write('Vérifications FIFA PRONO : 50 tests réussis.\\n');

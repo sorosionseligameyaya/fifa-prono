@@ -1111,6 +1111,7 @@ if (!premierePage.succes) {
 const contenu = premierePage.reponse;
 
 if (!Array.isArray(contenu?.results)) {
+  if (servirCachePerime()) return;
   return res.status(502).json({
     succes: false,
     erreur: 'Format de réponse PulseScore invalide.'

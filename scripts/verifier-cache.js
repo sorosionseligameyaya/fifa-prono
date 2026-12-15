@@ -6,6 +6,7 @@ const evaluerQualiteDonnees = require('../lib/evaluer-qualite-donnees');
 const { normaliserNomEquipe, chercherEquipe } = require('../lib/recherche-equipe');
 const validerEquipes = require('../lib/valider-equipes');
 const evaluerAgeCache = require('../lib/evaluer-age-cache');
+const planifierPagination = require('../lib/planifier-pagination');
 
 const equipe = {
   equipe: 'PSG (Revs)',
@@ -132,4 +133,18 @@ assert.equal(evaluerAgeCache(1000, 2000, 0).valide, false);
 assert.equal(evaluerAgeCache(1000, Infinity, 5000).valide, false);
 assert.equal(evaluerAgeCache(1000, 2000, 5000).frais, true);
 
-process.stdout.write('Vérifications FIFA PRONO : 41 tests réussis.\\n');
+
+// Pagination de l'archive : limites, totaux et complétude.
+assert.deepEqual(planifierPagination({ total: 240 }, 20, 12), {
+  limite: 20, total_annonce: 240, pages_annoncees: 12, pages_a_lire: 12, archive_complete: true
+});
+assert.equal(planifierPagination({ total: 241 }, 20, 12).pages_a_lire, 12);
+assert.equal(planifierPagination({ total: 241 }, 20, 12).archive_complete, false);
+assert.equal(planifierPagination({ total: 0, totalPages: 4 }, 20, 12).pages_annoncees, 4);
+assert.equal(planifierPagination({}).pages_annoncees, 1);
+assert.equal(planifierPagination({ total: -5, totalPages: 3 }).pages_annoncees, 3);
+assert.equal(planifierPagination({ total: 1000 }, 20, 12).pages_a_lire, 12);
+assert.equal(planifierPagination({ total: 1000 }, 20, 12).archive_complete, false);
+assert.equal(planifierPagination({ total: 60 }, 0, 0).limite, 20);
+
+process.stdout.write('Vérifications FIFA PRONO : 49 tests réussis.\\n');

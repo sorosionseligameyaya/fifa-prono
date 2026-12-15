@@ -5,7 +5,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#101827">
-  <title>FIFA PRONO V3.2.0</title>
+  <title>FIFA PRONO V3.3.0</title>
 
   <style>
     :root {
@@ -388,7 +388,7 @@
 </main>
 
 <footer>
-  FIFA PRONO · Version <span id="version">3.2.0</span>
+  FIFA PRONO · Version <span id="version">3.3.0</span>
   · Aucun pari n'est garanti.
 </footer>
 
@@ -822,6 +822,31 @@
         creerElement('p', '', 'Meilleure défense : ' + data.avantages.defense)
       );
       resultat.appendChild(avantages);
+
+      const qualite = data.qualite_donnees;
+      if (qualite) {
+        const blocQualite = creerElement('div', 'card');
+        blocQualite.appendChild(creerElement('h3', '', 'Qualité des données'));
+        const niveaux = {
+          correct: 'Échantillon correct',
+          limite: 'Échantillon limité',
+          faible: 'Échantillon faible',
+          invalide: 'Échantillon invalide'
+        };
+        blocQualite.appendChild(creerElement(
+          'p',
+          'muted',
+          (niveaux[qualite.niveau_echantillon] || 'Qualité non évaluée') +
+          (qualite.matchs_echantillon_minimum !== null
+            ? ' · Minimum : ' + qualite.matchs_echantillon_minimum + ' matchs'
+            : '')
+        ));
+        (qualite.avertissements || []).forEach(texte => {
+          blocQualite.appendChild(creerElement('p', 'notice', texte));
+        });
+        blocQualite.appendChild(creerElement('p', 'muted', qualite.interpretation || ''));
+        resultat.appendChild(blocQualite);
+      }
 
       const avertissements = [
         data.avertissement,

@@ -1009,8 +1009,18 @@ app.get('/api/test-anciens-fifa23', async (req, res) => {
 
 app.get('/api/statistiques-fifa23', async (req, res) => {
   try {
-      
+
     if (poolNeon) {
+      // Prépare la table automatiquement : le diagnostic DB ne doit pas
+      // être une étape obligatoire avant le premier chargement des stats.
+      await poolNeon.query(`
+        CREATE TABLE IF NOT EXISTS fifa23_cache (
+          id INTEGER PRIMARY KEY CHECK (id = 1),
+          donnees JSONB NOT NULL,
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+      `);
+
       const cache = await poolNeon.query(
         'SELECT donnees, updated_at FROM fifa23_cache WHERE id = 1'
       );

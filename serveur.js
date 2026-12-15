@@ -1256,6 +1256,20 @@ app.get('/api/analyse-fifa23', async (req, res) => {
       });
     }
 
+    if (equipe1.length > 80 || equipe2.length > 80) {
+      return res.status(400).json({
+        succes: false,
+        erreur: 'Le nom de chaque équipe ne doit pas dépasser 80 caractères.'
+      });
+    }
+
+    if (equipe1.toLocaleLowerCase() === equipe2.toLocaleLowerCase()) {
+      return res.status(400).json({
+        succes: false,
+        erreur: 'Choisis deux équipes différentes pour comparer leurs statistiques.'
+      });
+    }
+
     // Appel interne local : évite un détour par le domaine public Render
     // et les délais supplémentaires d'un auto-appel externe.
     const url =

@@ -622,6 +622,10 @@ app.get('/api/diagnostic', async (req, res) => {
     version: etat.version,
     date: new Date().toISOString(),
     pulseScore: { ...etat.pulseScore },
+    quota_mensuel_epuise: etat.quotaMensuelEpuise,
+    quota_bloque_depuis: etat.quotaBloqueDepuis,
+    cache_matchs_perime: etat.cacheMatchsPerime,
+    cache_matchs_mis_a_jour: etat.cacheMatchsMisAJour,
     derniere_erreur_source: etat.derniereErreur,
     ...diagnostic
   });
@@ -820,9 +824,16 @@ app.get('/api/actualiser', async (req, res) => {
 
     res.json({
       succes: true,
-      message: 'Matchs actualisés.',
-      total: matchs.length,
-      matchs
+      message: etat.quotaMensuelEpuise
+        ? 'Cache Neon récent chargé. Aucun nouvel appel PulseScore n’a été effectué.'
+        : 'Matchs actualisés depuis PulseScore.',
+      source: etat.quotaMensuelEpuise ? 'Neon PostgreSQL (cache de secours)' : 'PulseScore',
+      cache_secours: etat.quotaMensuelEpuise && !etat.cacheMatchsPerime,
+      cache_perime: etat.cacheMatchsPerime,
+      cache_mis_a_jour: etat.cacheMatchsMisAJour,
+      quota_mensuel_epuise: etat.quotaMensuelEpuise,
+      total: etat.cacheMatchsPerime ? 0 : matchs.length,
+      matchs: etat.cacheMatchsPerime ? [] : matchs
     });
 
   } catch (error) {

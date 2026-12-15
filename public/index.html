@@ -5,7 +5,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#101827">
-  <title>FIFA PRONO V4.1.0</title>
+  <title>FIFA PRONO V4.1.2</title>
 
   <style>
     :root {
@@ -388,7 +388,7 @@
 </main>
 
 <footer>
-  FIFA PRONO · Version <span id="version">4.1.0</span>
+  FIFA PRONO · Version <span id="version">4.1.2</span>
   · Aucun pari n'est garanti.
 </footer>
 
@@ -628,12 +628,40 @@
       const data = await response.json();
 
       if (data.version) {
-        document.getElementById('version').textContent =
-          data.version;
+        document.getElementById('version').textContent = data.version;
+        document.title = 'FIFA PRONO V' + data.version;
+      }
+
+      const zoneEtat = document.getElementById('etat-source');
+      const pulse = data.pulseScore || {};
+
+      if (pulse.dernierStatutHttp === 429) {
+        const details = [
+          pulse.message || 'Limitation de requêtes par PulseScore.',
+          pulse.retryAfter ? 'Nouvel essai indiqué : ' + pulse.retryAfter + '.' : '',
+          pulse.quotaRestant !== null && pulse.quotaRestant !== undefined
+            ? 'Quota restant : ' + pulse.quotaRestant + '.'
+            : ''
+        ].filter(Boolean).join(' ');
+        zoneEtat.textContent = 'PULSESCORE INDISPONIBLE (HTTP 429). ' + details;
+      } else if (pulse.dernierStatutHttp && pulse.dernierStatutHttp >= 400) {
+        zoneEtat.textContent =
+          'Erreur PulseScore (HTTP ' + pulse.dernierStatutHttp + '). ' +
+          (pulse.message || data.derniere_erreur || 'Vérification nécessaire.');
+      } else if (data.donnees_verifiees && data.total_matchs > 0) {
+        zoneEtat.textContent =
+          'Source : PulseScore · ' + data.total_matchs + ' matchs vérifiés.';
+      } else if (data.derniere_erreur) {
+        zoneEtat.textContent = data.derniere_erreur;
+      } else if (!data.source_configuree) {
+        zoneEtat.textContent = 'Clé API PulseScore non configurée.';
+      } else {
+        zoneEtat.textContent = 'PulseScore configuré · En attente de données vérifiées.';
       }
 
     } catch (error) {
-      console.log('Statut indisponible.');
+      document.getElementById('etat-source').textContent =
+        'Statut du serveur momentanément indisponible.';
     }
   }
 
@@ -912,11 +940,11 @@
 // INITIALISATION
 async function initialiser() {
 
-  await Promise.all([
-    chargerDonnees(),
-    chargerStatut(),
-    chargerPronostics()
-  ]);
+  // Charger les matchs d'abord, puis lire le statut mis à jour
+  // pour afficher le vrai message PulseScore (notamment HTTP 429).
+  await chargerDonnees();
+  await chargerStatut();
+  await chargerPronostics();
 
 }
 

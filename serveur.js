@@ -1002,6 +1002,26 @@ app.get('/api/test-anciens-fifa23', async (req, res) => {
 // =====================================
 
 app.get('/api/statistiques-fifa23', async (req, res) => {
+  let cachePerime = null;
+
+  const servirCachePerime = () => {
+    if (!cachePerime) return false;
+    const age = Date.now() - new Date(cachePerime.updated_at).getTime();
+    if (!Number.isFinite(age) || age < 0) return false;
+
+    res.set('Warning', '110 - "Réponse historique : cache périmé"');
+    res.json({
+      ...cachePerime.donnees,
+      source_cache: 'Neon PostgreSQL',
+      age_cache_ms: age,
+      cache_frais: false,
+      cache_perime_utilise: true,
+      avertissement_cache:
+        'PulseScore est temporairement indisponible. Les statistiques affichées proviennent du dernier cache enregistré et peuvent être anciennes.'
+    });
+    return true;
+  };
+
   try {
 
     if (poolNeon) {
@@ -1020,6 +1040,7 @@ app.get('/api/statistiques-fifa23', async (req, res) => {
       );
 
       if (cache.rows.length > 0) {
+        cachePerime = cache.rows[0];
         const ageCacheMs =
           Date.now() - new Date(cache.rows[0].updated_at).getTime();
 
@@ -1054,6 +1075,7 @@ app.get('/api/statistiques-fifa23', async (req, res) => {
           'SELECT donnees, updated_at FROM fifa23_cache WHERE id = 1'
         );
         if (cacheApresAttente.rows.length > 0) {
+          cachePerime = cacheApresAttente.rows[0];
           const age = Date.now() -
             new Date(cacheApresAttente.rows[0].updated_at).getTime();
           if (Number.isFinite(age) && age >= 0 && age < FIFA23_CACHE_TTL_MS) {
@@ -1078,6 +1100,7 @@ const premierePage = await interrogerPulseScore(
 );
 
 if (!premierePage.succes) {
+  if (servirCachePerime()) return;
   return res.status(502).json({
     succes: false,
     erreur: 'Échec de récupération de la première page.',
@@ -1122,6 +1145,7 @@ for (let page = 2; page <= totalPages; page++) {
     !resultat.succes ||
     !Array.isArray(resultat.reponse?.results)
   ) {
+    if (servirCachePerime()) return;
     return res.status(502).json({
       succes: false,
       erreur: 'Une page de résultats n’a pas pu être récupérée.',

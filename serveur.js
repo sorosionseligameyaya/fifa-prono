@@ -56,6 +56,7 @@ let dernierChargement = 0;
 let dernierAppelAPI = 0;
 let fileRequetesPulseScore = Promise.resolve();
 let chargementEnCours = null;
+let fifa23StatsRefreshEnCours = false;
 
 // =====================================
 // OUTILS
@@ -1038,6 +1039,34 @@ app.get('/api/statistiques-fifa23', async (req, res) => {
         console.log('Cache FIFA 23 expiré : actualisation des statistiques.');
       }
     }
+
+    // Une seule actualisation de l'archive à la fois : les requêtes
+    // concurrentes attendent puis relisent le cache au lieu de rappeler
+    // PulseScore et de consommer inutilement le quota mensuel.
+    while (fifa23StatsRefreshEnCours) {
+      await attendre(250);
+    }
+
+    if (poolNeon) {
+      const cacheApresAttente = await poolNeon.query(
+        'SELECT donnees, updated_at FROM fifa23_cache WHERE id = 1'
+      );
+      if (cacheApresAttente.rows.length > 0) {
+        const age = Date.now() -
+          new Date(cacheApresAttente.rows[0].updated_at).getTime();
+        if (Number.isFinite(age) && age >= 0 && age < FIFA23_CACHE_TTL_MS) {
+          return res.json({
+            ...cacheApresAttente.rows[0].donnees,
+            source_cache: 'Neon PostgreSQL',
+            age_cache_ms: age,
+            cache_frais: true
+          });
+        }
+      }
+    }
+
+    fifa23StatsRefreshEnCours = true;
+    try {
 const nomLigue = encodeURIComponent(
   'FIFA 23. Volta daily league'
 );
@@ -1262,6 +1291,9 @@ if (poolNeon) {
 }
 
 return res.json(donneesStatistiques);
+    } finally {
+      fifa23StatsRefreshEnCours = false;
+    }
 } catch (error) {
   res.status(503).json({
     succes: false,
@@ -1317,10 +1349,19 @@ app.get('/api/analyse-fifa23', async (req, res) => {
       });
     }
 
-    const trouverEquipe = nom =>
-      donnees.statistiques.find(
-        e => e.equipe.toLowerCase() === nom.toLowerCase()
+    const normaliserNomEquipe = nom =>
+      nom.normalize('NFKC')
+        .trim()
+        .replace(/\\s+/g, ' ')
+        .toLocaleLowerCase('fr');
+
+    const trouverEquipe = nom => {
+      const cible = normaliserNomEquipe(nom);
+      const correspondances = donnees.statistiques.filter(
+        e => normaliserNomEquipe(e.equipe) === cible
       );
+      return correspondances.length === 1 ? correspondances[0] : null;
+    };
 
     const a = trouverEquipe(equipe1);
     const b = trouverEquipe(equipe2);

@@ -42,7 +42,7 @@ const DELAI_API_MS = 5000;
 
 const etat = {
   nom: 'FIFA PRONO',
-  version: '3.0.5',
+  version: '3.0.6',
   source: 'PulseScore',
   donneesVerifiees: false,
   matchsAnalyses: 0,
@@ -859,8 +859,17 @@ app.get('/api/recherche-ligues-fifa', async (req, res) => {
     }
 
     const contenu = premier.reponse;
-    const totalPages = contenu?.totalPages || 1;
-    const toutesLesLigues = [...(contenu?.leagues || [])];
+    const totalPagesAnnoncees = Math.max(1, Number(contenu?.totalPages) || 1);
+    // Recherche de diagnostic plafonnée à 5 pages pour protéger le quota
+    // PulseScore : cet endpoint n'est pas nécessaire au chargement normal.
+    const MAX_PAGES_RECHERCHE_LIGUES = 5;
+    const totalPages = Math.min(
+      totalPagesAnnoncees,
+      MAX_PAGES_RECHERCHE_LIGUES
+    );
+    const toutesLesLigues = Array.isArray(contenu?.leagues)
+      ? [...contenu.leagues]
+      : [];
 
     for (let page = 2; page <= totalPages; page++) {
       const resultat = await interrogerPulseScore(
@@ -882,6 +891,8 @@ app.get('/api/recherche-ligues-fifa', async (req, res) => {
       succes: true,
       diagnostic: 'Recherche automatique des ligues FIFA',
       pages_parcourues: totalPages,
+      pages_annoncees: totalPagesAnnoncees,
+      archive_complete: totalPages >= totalPagesAnnoncees,
       total_ligues: toutesLesLigues.length,
       ligues_detectees: liguesFifa.length,
       ligues: liguesFifa

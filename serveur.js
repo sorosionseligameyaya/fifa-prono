@@ -1657,11 +1657,15 @@ async function recupererDetailEvenement(id) {
   );
 
   if (resultat.statut_http === 429) {
-    throw new Error('Limite PulseScore atteinte (429).');
+    const message = messageErreurPulseScore(resultat.reponse, 429);
+    const attente = resultat.retry_after
+      ? ' Réessai indiqué dans : ' + resultat.retry_after + '.'
+      : '';
+    throw new Error('PulseScore 429 : ' + message + attente);
   }
 
   if (!resultat.succes) {
-    throw new Error('Erreur PulseScore HTTP ' + resultat.statut_http);
+    throw new Error('PulseScore : ' + messageErreurPulseScore(resultat.reponse, resultat.statut_http));
   }
 
   const evenement = resultat.reponse?.data ?? resultat.reponse;

@@ -117,7 +117,7 @@ assert.equal(validerEquipes('PSG', null).valide, false);
 assert.equal(validerEquipes('A'.repeat(81), 'Milan').valide, false);
 assert.equal(validerEquipes('PSG', ' psg ').valide, false);
 assert.equal(validerEquipes('Équipe A', 'Equipe A').valide, false);
-assert.equal(validerEquipes('PSG\\n', 'Milan').valide, false);
+assert.equal(validerEquipes('PSG' + String.fromCharCode(10), 'Milan').valide, false);
 assert.equal(validerEquipes('PSG', 'Milan').valide, true);
 
 process.stdout.write('Vérifications FIFA PRONO : 33 tests réussis.\\n');

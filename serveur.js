@@ -3,6 +3,7 @@ const express = require('express');
 const cors = require('cors');
 const path = require('path');
 const { Pool } = require('pg');
+const cacheStatistiquesValide = require('./lib/validation-statistiques');
 
 const app = express();
 const PORT = process.env.PORT || 10000;
@@ -42,7 +43,7 @@ const DELAI_API_MS = 5000;
 
 const etat = {
   nom: 'FIFA PRONO',
-  version: '3.0.9',
+  version: '3.1.0',
   source: 'PulseScore',
   donneesVerifiees: false,
   matchsAnalyses: 0,
@@ -1017,40 +1018,8 @@ app.get('/api/statistiques-fifa23', async (req, res) => {
   let stockageCacheDisponible = Boolean(poolNeon);
   let avertissementStockageCache = null;
 
-  // Valide la structure et les valeurs avant de servir un cache historique.
-  const cacheStatistiquesValide = donnees => {
-    if (
-      !donnees ||
-      donnees.succes !== true ||
-      !Array.isArray(donnees.statistiques) ||
-      donnees.statistiques.length < 2
-    ) return false;
+  // Le validateur partagé est couvert par des tests unitaires.
 
-    const champsNumeriques = [
-      'moyenne_buts_marques',
-      'moyenne_buts_encaisses',
-      'taux_victoires',
-      'taux_plus_de_1_5',
-      'taux_plus_de_2_5',
-      'taux_btts'
-    ];
-
-    return donnees.statistiques.every(equipe => {
-      if (
-        !equipe ||
-        typeof equipe.equipe !== 'string' ||
-        !equipe.equipe.trim() ||
-        !Number.isSafeInteger(equipe.matchs) ||
-        equipe.matchs < 1
-      ) return false;
-
-      return champsNumeriques.every(champ =>
-        Number.isFinite(equipe[champ]) &&
-        equipe[champ] >= 0 &&
-        (!champ.startsWith('taux_') || equipe[champ] <= 100)
-      );
-    });
-  };
 
   const servirCachePerime = () => {
     if (!cachePerime || !cacheStatistiquesValide(cachePerime.donnees)) return false;

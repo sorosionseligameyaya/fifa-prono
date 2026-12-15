@@ -42,7 +42,7 @@ const DELAI_API_MS = 5000;
 
 const etat = {
   nom: 'FIFA PRONO',
-  version: '3.0.7',
+  version: '3.0.8',
   source: 'PulseScore',
   donneesVerifiees: false,
   matchsAnalyses: 0,
@@ -1226,6 +1226,16 @@ for (const e of filtres) {
 }
 
 const matchsHistoriques = Array.from(uniques.values());
+
+// Ne jamais remplacer un cache exploitable par une archive vide ou invalide.
+if (matchsHistoriques.length === 0) {
+  if (servirCachePerime()) return;
+  return res.status(502).json({
+    succes: false,
+    erreur: 'Aucun match historique exploitable reçu. Le cache existant est conservé.'
+  });
+}
+
 const equipes = {};
 
 function creerEquipe(nom) {

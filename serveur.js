@@ -1387,7 +1387,7 @@ app.get('/api/analyse-fifa23', async (req, res) => {
         nombre_matchs_total: a.matchs + b.matchs
       },
       avertissement:
-        'Les tendances sont des moyennes historiques des deux équipes. Elles ne représentent pas des probabilités garanties pour cette confrontation.'
+        'Les tendances sont des moyennes historiques des deux équipes. Elles ne représentent pas des probabilités garanties pour cette confrontation. Les archives PulseScore utilisées ne fournissent pas un statut final explicite pour chaque événement : ces statistiques doivent donc être considérées comme indicatives.'
     });
 
   } catch (error) {

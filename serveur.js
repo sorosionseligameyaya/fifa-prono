@@ -1256,10 +1256,14 @@ app.get('/api/analyse-fifa23', async (req, res) => {
       });
     }
 
+    // Appel interne local : évite un détour par le domaine public Render
+    // et les délais supplémentaires d'un auto-appel externe.
     const url =
-      'https://fifa-prono.onrender.com/api/statistiques-fifa23';
+      'http://127.0.0.1:' + PORT + '/api/statistiques-fifa23';
 
-    const response = await fetch(url);
+    const response = await fetch(url, {
+      signal: AbortSignal.timeout(30000)
+    });
     const donnees = await response.json();
 
     if (

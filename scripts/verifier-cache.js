@@ -270,4 +270,4 @@ assert.equal(diagnosticQuotaEpuise.capacites.actualisation_matchs, false);
 assert.equal(diagnosticQuotaEpuise.capacites.consultation_donnees, true);
 assert.deepEqual(diagnosticQuotaEpuise.codes_avertissements, ['QUOTA_MENSUEL_EPUISE']);
 
-process.stdout.write('Vérifications FIFA PRONO : 92 tests réussis.\\n');
+process.stdout.write('Vérifications FIFA PRONO : 89 tests réussis.\\n');

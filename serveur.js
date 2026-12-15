@@ -50,7 +50,7 @@ const DELAI_API_MS = 5000;
 
 const etat = {
   nom: 'FIFA PRONO',
-  version: '4.0.0',
+  version: '4.1.0',
   source: 'PulseScore',
   donneesVerifiees: false,
   matchsAnalyses: 0,

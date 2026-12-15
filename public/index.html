@@ -5,7 +5,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#101827">
-  <title>FIFA PRONO V3.0.6</title>
+  <title>FIFA PRONO V3.0.7</title>
 
   <style>
     :root {
@@ -701,7 +701,9 @@
         ? 'Cache ancien utilisé — actualisation indisponible'
         : data.cache_frais
           ? 'Cache Neon à jour'
-          : 'Données récupérées depuis PulseScore';
+          : data.stockage_cache_disponible === false
+            ? 'Données récupérées sans cache Neon'
+            : 'Données récupérées depuis PulseScore';
 
       const etatArchive = data.archive_complete === false
         ? 'Archive partielle (' + (data.pages_parcourues || 0) +
@@ -819,7 +821,8 @@
 
       const avertissements = [
         data.avertissement,
-        data.avertissement_cache
+        data.avertissement_cache,
+        data.avertissement_stockage_cache
       ].filter(Boolean);
 
       if (data.cache_perime_utilise) {

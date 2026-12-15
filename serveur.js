@@ -42,7 +42,7 @@ const DELAI_API_MS = 5000;
 
 const etat = {
   nom: 'FIFA PRONO',
-  version: '3.0.6',
+  version: '3.0.7',
   source: 'PulseScore',
   donneesVerifiees: false,
   matchsAnalyses: 0,
@@ -1014,6 +1014,8 @@ app.get('/api/test-anciens-fifa23', async (req, res) => {
 
 app.get('/api/statistiques-fifa23', async (req, res) => {
   let cachePerime = null;
+  let stockageCacheDisponible = Boolean(poolNeon);
+  let avertissementStockageCache = null;
 
   const servirCachePerime = () => {
     if (!cachePerime) return false;
@@ -1035,40 +1037,47 @@ app.get('/api/statistiques-fifa23', async (req, res) => {
 
   try {
 
-    if (poolNeon) {
-      // Prépare la table automatiquement : le diagnostic DB ne doit pas
-      // être une étape obligatoire avant le premier chargement des stats.
-      await poolNeon.query(`
-        CREATE TABLE IF NOT EXISTS fifa23_cache (
-          id INTEGER PRIMARY KEY CHECK (id = 1),
-          donnees JSONB NOT NULL,
-          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-        )
-      `);
+    if (stockageCacheDisponible) {
+      try {
+        // Le cache est facultatif : une panne Neon ne doit pas bloquer
+        // la récupération directe des statistiques depuis PulseScore.
+        await poolNeon.query(`
+          CREATE TABLE IF NOT EXISTS fifa23_cache (
+            id INTEGER PRIMARY KEY CHECK (id = 1),
+            donnees JSONB NOT NULL,
+            updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+          )
+        `);
 
-      const cache = await poolNeon.query(
-        'SELECT donnees, updated_at FROM fifa23_cache WHERE id = 1'
-      );
+        const cache = await poolNeon.query(
+          'SELECT donnees, updated_at FROM fifa23_cache WHERE id = 1'
+        );
 
-      if (cache.rows.length > 0) {
-        cachePerime = cache.rows[0];
-        const ageCacheMs =
-          Date.now() - new Date(cache.rows[0].updated_at).getTime();
+        if (cache.rows.length > 0) {
+          cachePerime = cache.rows[0];
+          const ageCacheMs =
+            Date.now() - new Date(cache.rows[0].updated_at).getTime();
 
-        if (
-          Number.isFinite(ageCacheMs) &&
-          ageCacheMs >= 0 &&
-          ageCacheMs < FIFA23_CACHE_TTL_MS
-        ) {
-          return res.json({
-            ...cache.rows[0].donnees,
-            source_cache: 'Neon PostgreSQL',
-            age_cache_ms: ageCacheMs,
-            cache_frais: true
-          });
+          if (
+            Number.isFinite(ageCacheMs) &&
+            ageCacheMs >= 0 &&
+            ageCacheMs < FIFA23_CACHE_TTL_MS
+          ) {
+            return res.json({
+              ...cache.rows[0].donnees,
+              source_cache: 'Neon PostgreSQL',
+              age_cache_ms: ageCacheMs,
+              cache_frais: true
+            });
+          }
+
+          console.log('Cache FIFA 23 expiré : actualisation des statistiques.');
         }
-
-        console.log('Cache FIFA 23 expiré : actualisation des statistiques.');
+      } catch (error) {
+        stockageCacheDisponible = false;
+        avertissementStockageCache =
+          'Neon PostgreSQL est indisponible : les statistiques seront récupérées sans cache.';
+        console.error('Lecture du cache FIFA 23 impossible :', error.message);
       }
     }
 
@@ -1090,22 +1099,29 @@ app.get('/api/statistiques-fifa23', async (req, res) => {
 
     fifa23StatsRefreshEnCours = true;
     try {
-      if (poolNeon) {
-        const cacheApresAttente = await poolNeon.query(
-          'SELECT donnees, updated_at FROM fifa23_cache WHERE id = 1'
-        );
-        if (cacheApresAttente.rows.length > 0) {
-          cachePerime = cacheApresAttente.rows[0];
-          const age = Date.now() -
-            new Date(cacheApresAttente.rows[0].updated_at).getTime();
-          if (Number.isFinite(age) && age >= 0 && age < FIFA23_CACHE_TTL_MS) {
-            return res.json({
-              ...cacheApresAttente.rows[0].donnees,
-              source_cache: 'Neon PostgreSQL',
-              age_cache_ms: age,
-              cache_frais: true
-            });
+      if (stockageCacheDisponible) {
+        try {
+          const cacheApresAttente = await poolNeon.query(
+            'SELECT donnees, updated_at FROM fifa23_cache WHERE id = 1'
+          );
+          if (cacheApresAttente.rows.length > 0) {
+            cachePerime = cacheApresAttente.rows[0];
+            const age = Date.now() -
+              new Date(cacheApresAttente.rows[0].updated_at).getTime();
+            if (Number.isFinite(age) && age >= 0 && age < FIFA23_CACHE_TTL_MS) {
+              return res.json({
+                ...cacheApresAttente.rows[0].donnees,
+                source_cache: 'Neon PostgreSQL',
+                age_cache_ms: age,
+                cache_frais: true
+              });
+            }
           }
+        } catch (error) {
+          stockageCacheDisponible = false;
+          avertissementStockageCache =
+            'Neon PostgreSQL est indisponible : actualisation sans cache.';
+          console.error('Relecture du cache FIFA 23 impossible :', error.message);
         }
       }
 
@@ -1323,16 +1339,30 @@ const donneesStatistiques = {
   statistiques
 };
 
-if (poolNeon) {
-  await poolNeon.query(
-    `INSERT INTO fifa23_cache (id, donnees)
-     VALUES (1, $1::jsonb)
-     ON CONFLICT (id)
-     DO UPDATE SET
-       donnees = EXCLUDED.donnees,
-       updated_at = NOW()`,
-    [JSON.stringify(donneesStatistiques)]
-  );
+if (stockageCacheDisponible) {
+  try {
+    await poolNeon.query(
+      `INSERT INTO fifa23_cache (id, donnees)
+       VALUES (1, $1::jsonb)
+       ON CONFLICT (id)
+       DO UPDATE SET
+         donnees = EXCLUDED.donnees,
+         updated_at = NOW()`,
+      [JSON.stringify(donneesStatistiques)]
+    );
+  } catch (error) {
+    stockageCacheDisponible = false;
+    avertissementStockageCache =
+      'Statistiques récupérées depuis PulseScore, mais leur sauvegarde dans Neon a échoué.';
+    console.error('Écriture du cache FIFA 23 impossible :', error.message);
+  }
+}
+
+if (!stockageCacheDisponible) {
+  donneesStatistiques.stockage_cache_disponible = false;
+  donneesStatistiques.avertissement_stockage_cache =
+    avertissementStockageCache ||
+    'Cache Neon indisponible : données récupérées sans sauvegarde persistante.';
 }
 
 return res.json(donneesStatistiques);

@@ -5,6 +5,7 @@ const path = require('path');
 const { Pool } = require('pg');
 const cacheStatistiquesValide = require('./lib/validation-statistiques');
 const evaluerQualiteDonnees = require('./lib/evaluer-qualite-donnees');
+const { normaliserNomEquipe, chercherEquipe } = require('./lib/recherche-equipe');
 
 const app = express();
 const PORT = process.env.PORT || 10000;
@@ -44,7 +45,7 @@ const DELAI_API_MS = 5000;
 
 const etat = {
   nom: 'FIFA PRONO',
-  version: '3.3.0',
+  version: '3.4.0',
   source: 'PulseScore',
   donneesVerifiees: false,
   matchsAnalyses: 0,
@@ -1450,24 +1451,7 @@ app.get('/api/analyse-fifa23', async (req, res) => {
       });
     }
 
-    const normaliserNomEquipe = nom =>
-      String(nom || '')
-        .normalize('NFKD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .trim()
-        .replace(/\s+/g, ' ')
-        .toLocaleLowerCase('fr');
-
-    const chercherEquipe = nom => {
-      const cible = normaliserNomEquipe(nom);
-      const correspondances = donnees.statistiques.filter(
-        e => e && typeof e.equipe === 'string' &&
-          normaliserNomEquipe(e.equipe) === cible
-      );
-      return correspondances;
-    };
-
-    const correspondancesA = chercherEquipe(equipe1);
+    const correspondancesA = chercherEquipe(donnees.statistiques, equipe1);
     const correspondancesB = chercherEquipe(equipe2);
 
     if (normaliserNomEquipe(equipe1) === normaliserNomEquipe(equipe2)) {

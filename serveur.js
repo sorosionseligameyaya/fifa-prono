@@ -6,6 +6,7 @@ const { Pool } = require('pg');
 const cacheStatistiquesValide = require('./lib/validation-statistiques');
 const evaluerQualiteDonnees = require('./lib/evaluer-qualite-donnees');
 const { normaliserNomEquipe, chercherEquipe } = require('./lib/recherche-equipe');
+const validerEquipes = require('./lib/valider-equipes');
 
 const app = express();
 const PORT = process.env.PORT || 10000;
@@ -45,7 +46,7 @@ const DELAI_API_MS = 5000;
 
 const etat = {
   nom: 'FIFA PRONO',
-  version: '3.4.0',
+  version: '3.5.0',
   source: 'PulseScore',
   donneesVerifiees: false,
   matchsAnalyses: 0,
@@ -1405,29 +1406,14 @@ return res.json(donneesStatistiques);
 
 app.get('/api/analyse-fifa23', async (req, res) => {
   try {
-    const equipe1 = String(req.query.equipe1 || '').trim();
-    const equipe2 = String(req.query.equipe2 || '').trim();
-
-    if (!equipe1 || !equipe2) {
-      return res.status(400).json({
+    const validation = validerEquipes(req.query.equipe1, req.query.equipe2);
+    if (!validation.valide) {
+      return res.status(validation.statut).json({
         succes: false,
-        erreur: 'Indique equipe1 et equipe2.'
+        erreur: validation.erreur
       });
     }
-
-    if (equipe1.length > 80 || equipe2.length > 80) {
-      return res.status(400).json({
-        succes: false,
-        erreur: 'Le nom de chaque équipe ne doit pas dépasser 80 caractères.'
-      });
-    }
-
-    if (equipe1.toLocaleLowerCase() === equipe2.toLocaleLowerCase()) {
-      return res.status(400).json({
-        succes: false,
-        erreur: 'Choisis deux équipes différentes pour comparer leurs statistiques.'
-      });
-    }
+    const { equipe1, equipe2 } = validation;
 
     // Appel interne local : évite un détour par le domaine public Render
     // et les délais supplémentaires d'un auto-appel externe.

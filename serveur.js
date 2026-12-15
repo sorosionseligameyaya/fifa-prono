@@ -36,13 +36,13 @@ const CATEGORIES = [
 const CACHE_MS = 45000;
 const FIFA23_CACHE_TTL_MS = Math.max(
   60_000,
-  Number(process.env.FIFA23_CACHE_TTL_MS) || 6 * 60 * 60 * 1000
+  Number(process.env.FIFA23_CACHE_TTL_MS) || 24 * 60 * 60 * 1000
 );
 const DELAI_API_MS = 5000;
 
 const etat = {
   nom: 'FIFA PRONO',
-  version: '3.0.3',
+  version: '3.0.4',
   source: 'PulseScore',
   donneesVerifiees: false,
   matchsAnalyses: 0,
@@ -1377,9 +1377,9 @@ app.get('/api/analyse-fifa23', async (req, res) => {
     const normaliserNomEquipe = nom =>
       String(nom || '')
         .normalize('NFKD')
-        .replace(/[\\u0300-\\u036f]/g, '')
+        .replace(/[\u0300-\u036f]/g, '')
         .trim()
-        .replace(/\\s+/g, ' ')
+        .replace(/\s+/g, ' ')
         .toLocaleLowerCase('fr');
 
     const chercherEquipe = nom => {
@@ -1500,6 +1500,16 @@ app.get('/api/analyse-fifa23', async (req, res) => {
         equipe2: fiabilite(b.matchs),
         nombre_matchs_total: a.matchs + b.matchs
       },
+      source_cache: donnees.source_cache || 'PulseScore',
+      cache_frais: donnees.cache_frais === true,
+      cache_perime_utilise: donnees.cache_perime_utilise === true,
+      age_cache_ms: Number.isFinite(donnees.age_cache_ms)
+        ? donnees.age_cache_ms
+        : null,
+      avertissement_cache: donnees.avertissement_cache || null,
+      archive_complete: donnees.archive_complete,
+      pages_parcourues: donnees.pages_parcourues,
+      pages_annoncees: donnees.pages_annoncees,
       avertissement:
         'Les tendances sont des moyennes historiques des deux équipes. Elles ne représentent pas des probabilités garanties pour cette confrontation. Les archives PulseScore utilisées ne fournissent pas un statut final explicite pour chaque événement : ces statistiques doivent donc être considérées comme indicatives.'
     });

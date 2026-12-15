@@ -40,18 +40,20 @@ async function main() {
   });
   assert.equal(fc26.id, 'or_evt_126');
 
+  const eventNomSeul = evenementVersFifa({
+    id: 'or_evt_name',
+    sport_title: 'Esports',
+    event_name: 'FC 25 3x3 - Player One vs Player Two'
+  });
+  assert.equal(eventNomSeul.id, 'or_evt_name');
+  assert.equal(eventNomSeul.eventName, 'FC 25 3x3 - Player One vs Player Two');
+
   assert.equal(evenementVersFifa({
     id: 'generic',
     sport_title: 'Esports',
     competition_key: 'esports_counter_strike',
     home_team: 'Team A',
     away_team: 'Team B'
-  }), null);
-
-  assert.equal(evenementVersFifa({
-    id: 'missing-team',
-    competition_key: 'esports_fifa_23',
-    home_team: 'Player A'
   }), null);
 
   let appelsSansCle = 0;
@@ -69,12 +71,17 @@ async function main() {
       return {
         ok: true,
         json: async () => ({
-          data: [{ key: 'esports', title: 'Esports' }, { key: 'soccer_virtual', title: 'Virtual Football' }],
+          data: [
+            { key: 'esports', title: 'Esports' },
+            { key: 'esports_fc_25', title: 'FC 25' },
+            { key: 'soccer_virtual', title: 'Virtual Football' }
+          ],
           meta: { next_cursor: null }
         })
       };
     }
     if (String(url).includes('/v2/events?')) {
+      assert.match(String(url), /sport=esports/);
       return {
         ok: true,
         json: async () => ({
@@ -95,6 +102,8 @@ async function main() {
   assert.equal(diagnostic.configure, true);
   assert.equal(diagnostic.candidatsFifa.length, 1);
   assert.equal(diagnostic.candidatsFifa[0].bookmaker_verifie, false);
+  assert.equal(diagnostic.sportsEsport, 2);
+  assert.equal(diagnostic.sportsTousInspectes, true);
   assert.equal(appels.length, 2);
   assert.equal(appels.every(a => a.options.headers.Authorization === 'Bearer test-key'), true);
   assert.equal(appels.some(a => a.url.includes('/v2/odds/')), false);

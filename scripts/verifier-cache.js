@@ -220,4 +220,37 @@ assert.equal(evaluerDiagnostic({
   donneesVerifiees: true, totalMatchs: '8'
 }).donnees_verifiees, true);
 
-process.stdout.write('Vérifications FIFA PRONO : 73 tests réussis.\\n');
+
+// Capacités disponibles et codes d'avertissement exploitables par l'interface.
+const diagnosticCapacites = evaluerDiagnostic({
+  sourceConfiguree: true, baseConfiguree: false,
+  donneesVerifiees: true, totalMatchs: 12
+});
+assert.deepEqual(diagnosticCapacites.capacites, {
+  actualisation_matchs: true,
+  cache_persistant: false,
+  consultation_donnees: true
+});
+assert.deepEqual(diagnosticCapacites.codes_avertissements, ['NEON_ABSENT']);
+assert.equal(diagnosticCapacites.etat, 'OPERATIONNEL');
+const diagnosticSansSource = evaluerDiagnostic({
+  sourceConfiguree: false, baseConfiguree: true,
+  donneesVerifiees: true, totalMatchs: 12
+});
+assert.equal(diagnosticSansSource.capacites.actualisation_matchs, false);
+assert.equal(diagnosticSansSource.capacites.consultation_donnees, true);
+assert.deepEqual(diagnosticSansSource.codes_avertissements, ['PULSESCORE_ABSENT']);
+assert.deepEqual(evaluerDiagnostic({
+  sourceConfiguree: true, baseConfiguree: true,
+  donneesVerifiees: true, totalMatchs: 0
+}).codes_avertissements, ['AUCUN_MATCH']);
+assert.deepEqual(evaluerDiagnostic({
+  sourceConfiguree: true, baseConfiguree: true,
+  donneesVerifiees: true, totalMatchs: 'invalide'
+}).codes_avertissements, ['TOTAL_MATCHS_INVALIDE']);
+assert.equal(evaluerDiagnostic({
+  sourceConfiguree: true, baseConfiguree: true,
+  donneesVerifiees: false, totalMatchs: 10
+}).capacites.consultation_donnees, false);
+
+process.stdout.write('Vérifications FIFA PRONO : 81 tests réussis.\\n');

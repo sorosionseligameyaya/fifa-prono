@@ -8,6 +8,7 @@ const validerEquipes = require('../lib/valider-equipes');
 const evaluerAgeCache = require('../lib/evaluer-age-cache');
 const planifierPagination = require('../lib/planifier-pagination');
 const dedoublonnerEvenements = require('../lib/dedoublonner-evenements');
+const evaluerDiagnostic = require('../lib/evaluer-diagnostic');
 
 const equipe = {
   equipe: 'PSG (Revs)',
@@ -180,4 +181,43 @@ assert.equal(cacheStatistiquesValide({
   statistiques: [{ ...equipe, equipe: 'Équipe A' }, { ...equipe, equipe: 'Equipe   A' }]
 }), false);
 
-process.stdout.write('Vérifications FIFA PRONO : 62 tests réussis.\\n');
+
+// Diagnostic opérationnel sans exposition des secrets.
+const diagnosticSain = evaluerDiagnostic({
+  sourceConfiguree: true, baseConfiguree: true,
+  donneesVerifiees: true, totalMatchs: 25
+});
+assert.equal(diagnosticSain.etat, 'OPERATIONNEL');
+assert.equal(diagnosticSain.total_matchs, 25);
+assert.equal(diagnosticSain.avertissements.length, 0);
+assert.equal(evaluerDiagnostic({
+  sourceConfiguree: false, baseConfiguree: true,
+  donneesVerifiees: true, totalMatchs: 25
+}).etat, 'NON_CONFIGURE');
+assert.equal(evaluerDiagnostic({
+  sourceConfiguree: true, baseConfiguree: false,
+  donneesVerifiees: true, totalMatchs: 25
+}).etat, 'OPERATIONNEL');
+assert.equal(evaluerDiagnostic({
+  sourceConfiguree: true, baseConfiguree: true,
+  donneesVerifiees: false, totalMatchs: 25
+}).etat, 'DEGRADE');
+assert.equal(evaluerDiagnostic({
+  sourceConfiguree: true, baseConfiguree: true,
+  donneesVerifiees: true, totalMatchs: 0
+}).etat, 'DEGRADE');
+assert.equal(evaluerDiagnostic({
+  sourceConfiguree: true, baseConfiguree: true,
+  donneesVerifiees: true, totalMatchs: -1
+}).total_matchs, 0);
+assert.equal(evaluerDiagnostic({
+  sourceConfiguree: true, baseConfiguree: true,
+  donneesVerifiees: true, totalMatchs: 1.5
+}).donnees_verifiees, false);
+assert.equal(evaluerDiagnostic({}).etat, 'NON_CONFIGURE');
+assert.equal(evaluerDiagnostic({
+  sourceConfiguree: true, baseConfiguree: true,
+  donneesVerifiees: true, totalMatchs: '8'
+}).donnees_verifiees, true);
+
+process.stdout.write('Vérifications FIFA PRONO : 72 tests réussis.\\n');

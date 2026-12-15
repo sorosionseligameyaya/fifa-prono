@@ -34,11 +34,15 @@ const CATEGORIES = [
 ];
 
 const CACHE_MS = 45000;
+const FIFA23_CACHE_TTL_MS = Math.max(
+  60_000,
+  Number(process.env.FIFA23_CACHE_TTL_MS) || 6 * 60 * 60 * 1000
+);
 const DELAI_API_MS = 5000;
 
 const etat = {
   nom: 'FIFA PRONO',
-  version: '3.0.0',
+  version: '3.0.1',
   source: 'PulseScore',
   donneesVerifiees: false,
   matchsAnalyses: 0,

@@ -3,6 +3,7 @@
 const assert = require('node:assert/strict');
 const cacheStatistiquesValide = require('../lib/validation-statistiques');
 const evaluerQualiteDonnees = require('../lib/evaluer-qualite-donnees');
+const { normaliserNomEquipe, chercherEquipe } = require('../lib/recherche-equipe');
 
 const equipe = {
   equipe: 'PSG (Revs)',
@@ -99,4 +100,13 @@ assert.equal(evaluerQualiteDonnees({ matchsEquipe1: 15, matchsEquipe2: 18, archi
 assert.equal(evaluerQualiteDonnees({ matchsEquipe1: 15, matchsEquipe2: 18, cachePerime: true }).cache_perime, true);
 assert.equal(evaluerQualiteDonnees({ matchsEquipe1: 15, matchsEquipe2: 18, archiveComplete: false, cachePerime: true }).avertissements.length, 2);
 
-process.stdout.write('Vérifications des données historiques : 18 tests réussis.\\n');
+
+assert.equal(normaliserNomEquipe('  Équipe   Côte d’Ivoire  '), 'equipe cote d’ivoire');
+assert.equal(normaliserNomEquipe('PSG (REVS)'), 'psg (revs)');
+assert.deepEqual(chercherEquipe([equipe], ' psg   (revs) '), [equipe]);
+assert.deepEqual(chercherEquipe([equipe], 'PSG (Paris)'), []);
+assert.deepEqual(chercherEquipe(null, 'PSG'), []);
+assert.equal(chercherEquipe([equipe, { ...equipe, equipe: 'Psg (Revs)' }], 'PSG (REVS)').length, 2);
+assert.deepEqual(chercherEquipe([equipe], ''), []);
+
+process.stdout.write('Vérifications FIFA PRONO : 25 tests réussis.\\n');

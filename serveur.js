@@ -29,7 +29,7 @@ app.use(express.json({ limit: '100kb' }));
 app.use(express.static(path.join(__dirname, 'public')));
 
 // =====================================
-// FIFA PRONO V4.1.0
+// FIFA PRONO V4.1.2
 // =====================================
 
 const API_BASE = 'https://api.pulsescore.net/api/onexbet';
@@ -50,7 +50,7 @@ const DELAI_API_MS = 5000;
 
 const etat = {
   nom: 'FIFA PRONO',
-  version: '4.1.1',
+  version: '4.1.2',
   source: 'PulseScore',
   pulseScore: {
     dernierStatutHttp: null,

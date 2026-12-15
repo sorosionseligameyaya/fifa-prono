@@ -734,16 +734,66 @@
         throw new Error(data.erreur || 'Analyse indisponible.');
       }
 
-      const titre = document.createElement('h3');
-      titre.textContent = 'Résultat de l’analyse';
+      const titre = creerElement('h3', '', 'Résultat de l’analyse');
       resultat.appendChild(titre);
 
-      const contenu = document.createElement('pre');
-      contenu.className = 'card';
-      contenu.style.whiteSpace = 'pre-wrap';
-      contenu.style.overflowWrap = 'anywhere';
-      contenu.textContent = JSON.stringify(data, null, 2);
-      resultat.appendChild(contenu);
+      const equipes = creerElement('div', 'grid');
+      const blocEquipe1 = creerElement('div', 'card');
+      const blocEquipe2 = creerElement('div', 'card');
+
+      blocEquipe1.append(
+        creerElement('strong', '', data.equipe1.equipe),
+        creerElement('p', 'muted',
+          data.equipe1.matchs + ' matchs historiques · ' +
+          data.equipe1.taux_victoires + ' % de victoires')
+      );
+
+      blocEquipe2.append(
+        creerElement('strong', '', data.equipe2.equipe),
+        creerElement('p', 'muted',
+          data.equipe2.matchs + ' matchs historiques · ' +
+          data.equipe2.taux_victoires + ' % de victoires')
+      );
+
+      equipes.append(blocEquipe1, blocEquipe2);
+      resultat.appendChild(equipes);
+
+      const buts = creerElement('div', 'card');
+      buts.appendChild(creerElement('h3', '', 'Buts attendus (estimation historique)'));
+      buts.appendChild(creerElement('p', '',
+        data.buts_attendus.equipe1 + ' – ' +
+        data.buts_attendus.equipe2 +
+        ' · Total estimé : ' + data.buts_attendus.total
+      ));
+      resultat.appendChild(buts);
+
+      const tendances = creerElement('div', 'card');
+      tendances.appendChild(creerElement('h3', '', 'Tendances historiques'));
+      tendances.append(
+        creerElement('p', '',
+          'Plus de 1,5 but : ' + data.tendances_historiques.plus_de_1_5 + ' %'),
+        creerElement('p', '',
+          'Plus de 2,5 buts : ' + data.tendances_historiques.plus_de_2_5 + ' %'),
+        creerElement('p', '',
+          'Les deux équipes marquent : ' + data.tendances_historiques.btts + ' %')
+      );
+      resultat.appendChild(tendances);
+
+      const avantages = creerElement('div', 'card');
+      avantages.appendChild(creerElement('h3', '', 'Comparaison'));
+      avantages.append(
+        creerElement('p', '', 'Meilleur taux de victoires : ' + data.avantages.victoires),
+        creerElement('p', '', 'Meilleure attaque : ' + data.avantages.attaque),
+        creerElement('p', '', 'Meilleure défense : ' + data.avantages.defense)
+      );
+      resultat.appendChild(avantages);
+
+      const avertissement = creerElement(
+        'p',
+        'notice',
+        data.avertissement || 'Ces chiffres décrivent le passé et ne garantissent aucun résultat.'
+      );
+      resultat.appendChild(avertissement);
 
       message.textContent = 'Analyse terminée.';
 

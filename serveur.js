@@ -4,6 +4,7 @@ const cors = require('cors');
 const path = require('path');
 const { Pool } = require('pg');
 const cacheStatistiquesValide = require('./lib/validation-statistiques');
+const evaluerQualiteDonnees = require('./lib/evaluer-qualite-donnees');
 
 const app = express();
 const PORT = process.env.PORT || 10000;
@@ -1575,6 +1576,12 @@ app.get('/api/analyse-fifa23', async (req, res) => {
         equipe2: fiabilite(b.matchs),
         nombre_matchs_total: a.matchs + b.matchs
       },
+      qualite_donnees: evaluerQualiteDonnees({
+        matchsEquipe1: a.matchs,
+        matchsEquipe2: b.matchs,
+        archiveComplete: donnees.archive_complete,
+        cachePerime: donnees.cache_perime_utilise === true
+      }),
       source_cache: donnees.source_cache || 'PulseScore',
       cache_frais: donnees.cache_frais === true,
       cache_perime_utilise: donnees.cache_perime_utilise === true,

@@ -50,4 +50,43 @@ assert.equal(
   'un nom d’équipe vide doit être rejeté'
 );
 
-process.stdout.write('Vérification des caches historiques : 6 tests réussis.\n');
+
+assert.equal(
+  cacheStatistiquesValide({
+    ...cacheValide,
+    statistiques: [{ ...equipe, moyenne_buts_marques: -0.1 }, { ...equipe, equipe: 'Autre' }]
+  }),
+  false,
+  'une moyenne négative doit être rejetée'
+);
+assert.equal(
+  cacheStatistiquesValide({
+    ...cacheValide,
+    statistiques: [{ ...equipe, taux_victoires: -1 }, { ...equipe, equipe: 'Autre' }]
+  }),
+  false,
+  'un taux négatif doit être rejeté'
+);
+assert.equal(
+  cacheStatistiquesValide({
+    ...cacheValide,
+    statistiques: [{ ...equipe, moyenne_buts_encaisses: Infinity }, { ...equipe, equipe: 'Autre' }]
+  }),
+  false,
+  'une valeur infinie doit être rejetée'
+);
+assert.equal(
+  cacheStatistiquesValide({
+    ...cacheValide,
+    statistiques: [{ ...equipe, taux_btts: undefined }, { ...equipe, equipe: 'Autre' }]
+  }),
+  false,
+  'un champ numérique absent doit être rejeté'
+);
+assert.equal(
+  cacheStatistiquesValide({ succes: true, statistiques: 'aucune' }),
+  false,
+  'une archive qui n’est pas un tableau doit être rejetée'
+);
+
+process.stdout.write('Vérification des caches historiques : 11 tests réussis.\\n');

@@ -42,7 +42,7 @@ const DELAI_API_MS = 5000;
 
 const etat = {
   nom: 'FIFA PRONO',
-  version: '3.0.8',
+  version: '3.0.9',
   source: 'PulseScore',
   donneesVerifiees: false,
   matchsAnalyses: 0,
@@ -1017,8 +1017,43 @@ app.get('/api/statistiques-fifa23', async (req, res) => {
   let stockageCacheDisponible = Boolean(poolNeon);
   let avertissementStockageCache = null;
 
+  // Valide la structure et les valeurs avant de servir un cache historique.
+  const cacheStatistiquesValide = donnees => {
+    if (
+      !donnees ||
+      donnees.succes !== true ||
+      !Array.isArray(donnees.statistiques) ||
+      donnees.statistiques.length < 2
+    ) return false;
+
+    const champsNumeriques = [
+      'moyenne_buts_marques',
+      'moyenne_buts_encaisses',
+      'taux_victoires',
+      'taux_plus_de_1_5',
+      'taux_plus_de_2_5',
+      'taux_btts'
+    ];
+
+    return donnees.statistiques.every(equipe => {
+      if (
+        !equipe ||
+        typeof equipe.equipe !== 'string' ||
+        !equipe.equipe.trim() ||
+        !Number.isSafeInteger(equipe.matchs) ||
+        equipe.matchs < 1
+      ) return false;
+
+      return champsNumeriques.every(champ =>
+        Number.isFinite(equipe[champ]) &&
+        equipe[champ] >= 0 &&
+        (!champ.startsWith('taux_') || equipe[champ] <= 100)
+      );
+    });
+  };
+
   const servirCachePerime = () => {
-    if (!cachePerime) return false;
+    if (!cachePerime || !cacheStatistiquesValide(cachePerime.donnees)) return false;
     const age = Date.now() - new Date(cachePerime.updated_at).getTime();
     if (!Number.isFinite(age) || age < 0) return false;
 
@@ -1054,11 +1089,16 @@ app.get('/api/statistiques-fifa23', async (req, res) => {
         );
 
         if (cache.rows.length > 0) {
-          cachePerime = cache.rows[0];
+          if (cacheStatistiquesValide(cache.rows[0].donnees)) {
+            cachePerime = cache.rows[0];
+          } else {
+            console.warn('Cache FIFA 23 ignoré : structure ou valeurs statistiques invalides.');
+          }
           const ageCacheMs =
             Date.now() - new Date(cache.rows[0].updated_at).getTime();
 
           if (
+            cachePerime &&
             Number.isFinite(ageCacheMs) &&
             ageCacheMs >= 0 &&
             ageCacheMs < FIFA23_CACHE_TTL_MS
@@ -1105,10 +1145,15 @@ app.get('/api/statistiques-fifa23', async (req, res) => {
             'SELECT donnees, updated_at FROM fifa23_cache WHERE id = 1'
           );
           if (cacheApresAttente.rows.length > 0) {
-            cachePerime = cacheApresAttente.rows[0];
+            if (cacheStatistiquesValide(cacheApresAttente.rows[0].donnees)) {
+              cachePerime = cacheApresAttente.rows[0];
+            } else {
+              cachePerime = null;
+              console.warn('Cache FIFA 23 ignoré après attente : données invalides.');
+            }
             const age = Date.now() -
               new Date(cacheApresAttente.rows[0].updated_at).getTime();
-            if (Number.isFinite(age) && age >= 0 && age < FIFA23_CACHE_TTL_MS) {
+            if (cachePerime && Number.isFinite(age) && age >= 0 && age < FIFA23_CACHE_TTL_MS) {
               return res.json({
                 ...cacheApresAttente.rows[0].donnees,
                 source_cache: 'Neon PostgreSQL',

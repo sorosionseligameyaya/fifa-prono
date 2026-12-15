@@ -7,6 +7,7 @@ const cacheStatistiquesValide = require('./lib/validation-statistiques');
 const evaluerQualiteDonnees = require('./lib/evaluer-qualite-donnees');
 const { normaliserNomEquipe, chercherEquipe } = require('./lib/recherche-equipe');
 const validerEquipes = require('./lib/valider-equipes');
+const evaluerAgeCache = require('./lib/evaluer-age-cache');
 
 const app = express();
 const PORT = process.env.PORT || 10000;
@@ -46,7 +47,7 @@ const DELAI_API_MS = 5000;
 
 const etat = {
   nom: 'FIFA PRONO',
-  version: '3.5.0',
+  version: '3.6.0',
   source: 'PulseScore',
   donneesVerifiees: false,
   matchsAnalyses: 0,
@@ -1026,8 +1027,9 @@ app.get('/api/statistiques-fifa23', async (req, res) => {
 
   const servirCachePerime = () => {
     if (!cachePerime || !cacheStatistiquesValide(cachePerime.donnees)) return false;
-    const age = Date.now() - new Date(cachePerime.updated_at).getTime();
-    if (!Number.isFinite(age) || age < 0) return false;
+    const evaluationAge = evaluerAgeCache(cachePerime.updated_at, Date.now(), FIFA23_CACHE_TTL_MS);
+    if (!evaluationAge.valide) return false;
+    const age = evaluationAge.age_ms;
 
     res.set('Warning', '110 - "Réponse historique : cache périmé"');
     res.json({
@@ -1066,15 +1068,14 @@ app.get('/api/statistiques-fifa23', async (req, res) => {
           } else {
             console.warn('Cache FIFA 23 ignoré : structure ou valeurs statistiques invalides.');
           }
-          const ageCacheMs =
-            Date.now() - new Date(cache.rows[0].updated_at).getTime();
+          const evaluationAge = evaluerAgeCache(
+            cache.rows[0].updated_at,
+            Date.now(),
+            FIFA23_CACHE_TTL_MS
+          );
+          const ageCacheMs = evaluationAge.age_ms;
 
-          if (
-            cachePerime &&
-            Number.isFinite(ageCacheMs) &&
-            ageCacheMs >= 0 &&
-            ageCacheMs < FIFA23_CACHE_TTL_MS
-          ) {
+          if (cachePerime && evaluationAge.valide && evaluationAge.frais) {
             return res.json({
               ...cache.rows[0].donnees,
               source_cache: 'Neon PostgreSQL',
@@ -1123,9 +1124,13 @@ app.get('/api/statistiques-fifa23', async (req, res) => {
               cachePerime = null;
               console.warn('Cache FIFA 23 ignoré après attente : données invalides.');
             }
-            const age = Date.now() -
-              new Date(cacheApresAttente.rows[0].updated_at).getTime();
-            if (cachePerime && Number.isFinite(age) && age >= 0 && age < FIFA23_CACHE_TTL_MS) {
+            const evaluationAge = evaluerAgeCache(
+              cacheApresAttente.rows[0].updated_at,
+              Date.now(),
+              FIFA23_CACHE_TTL_MS
+            );
+            const age = evaluationAge.age_ms;
+            if (cachePerime && evaluationAge.valide && evaluationAge.frais) {
               return res.json({
                 ...cacheApresAttente.rows[0].donnees,
                 source_cache: 'Neon PostgreSQL',

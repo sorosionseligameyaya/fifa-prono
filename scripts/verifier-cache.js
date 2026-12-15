@@ -161,4 +161,23 @@ assert.deepEqual(dedoublonnerEvenements(null), []);
 assert.deepEqual(dedoublonnerEvenements({}), []);
 assert.equal(dedoublonnerEvenements([{ eventId: ' x ' }, { eventId: 'x' }]).length, 1);
 
-process.stdout.write('Vérifications FIFA PRONO : 58 tests réussis.\\n');
+
+// Unicité des équipes : normalisation des accents, casse et espaces.
+assert.equal(cacheStatistiquesValide({
+  ...cacheValide,
+  statistiques: [equipe, { ...equipe, equipe: 'PSG (Revs)' }]
+}), false);
+assert.equal(cacheStatistiquesValide({
+  ...cacheValide,
+  statistiques: [equipe, { ...equipe, equipe: 'psg (revs)' }]
+}), false);
+assert.equal(cacheStatistiquesValide({
+  ...cacheValide,
+  statistiques: [{ ...equipe, equipe: 'Côte d’Ivoire' }, { ...equipe, equipe: 'Cote d’Ivoire' }]
+}), false);
+assert.equal(cacheStatistiquesValide({
+  ...cacheValide,
+  statistiques: [{ ...equipe, equipe: 'Équipe A' }, { ...equipe, equipe: 'Equipe   A' }]
+}), false);
+
+process.stdout.write('Vérifications FIFA PRONO : 62 tests réussis.\\n');

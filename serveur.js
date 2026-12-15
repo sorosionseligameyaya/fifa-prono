@@ -1008,14 +1008,27 @@ app.get('/api/statistiques-fifa23', async (req, res) => {
       
     if (poolNeon) {
       const cache = await poolNeon.query(
-        'SELECT donnees FROM fifa23_cache WHERE id = 1'
+        'SELECT donnees, updated_at FROM fifa23_cache WHERE id = 1'
       );
 
       if (cache.rows.length > 0) {
-        return res.json({
-          ...cache.rows[0].donnees,
-          source_cache: 'Neon PostgreSQL'
-        });
+        const ageCacheMs =
+          Date.now() - new Date(cache.rows[0].updated_at).getTime();
+
+        if (
+          Number.isFinite(ageCacheMs) &&
+          ageCacheMs >= 0 &&
+          ageCacheMs < FIFA23_CACHE_TTL_MS
+        ) {
+          return res.json({
+            ...cache.rows[0].donnees,
+            source_cache: 'Neon PostgreSQL',
+            age_cache_ms: ageCacheMs,
+            cache_frais: true
+          });
+        }
+
+        console.log('Cache FIFA 23 expiré : actualisation des statistiques.');
       }
     }
 const nomLigue = encodeURIComponent(

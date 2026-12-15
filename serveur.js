@@ -12,6 +12,7 @@ const planifierPagination = require('./lib/planifier-pagination');
 const dedoublonnerEvenements = require('./lib/dedoublonner-evenements');
 const evaluerDiagnostic = require('./lib/evaluer-diagnostic');
 const estQuotaMensuelEpuise = require('./lib/quota-mensuel');
+const { diagnostiquerOddsRelay } = require('./lib/oddsrelay-fifa');
 const { extraireChampionnat: extraireChampionnatFifa, extraireEquipes, identifierFifaEsport, estMatchFifaEsport, normaliserMatchFifa } = require('./lib/classifier-fifa-esport');
 
 const app = express();
@@ -54,7 +55,7 @@ const DELAI_API_MS = 5000;
 
 const etat = {
   nom: 'FIFA PRONO',
-  version: '4.3.0',
+  version: '4.4.0',
   source: 'PulseScore',
   quotaMensuelEpuise: false,
   quotaBloqueDepuis: null,
@@ -475,6 +476,47 @@ app.get('/', (req, res) => {
 // =====================================
 // SANTE
 // =====================================
+
+// DIAGNOSTIC ODDSRELAY — découverte gratuite, sans appel de cotes payantes
+let diagnosticOddsRelayEnCours = null;
+let dernierDiagnosticOddsRelay = null;
+let dernierDiagnosticOddsRelayAt = 0;
+app.get('/api/diagnostic-oddsrelay', async (req, res) => {
+  if (!process.env.ODDSRELAY_API_KEY) {
+    return res.json({
+      succes: true,
+      source: 'OddsRelay',
+      configuree: false,
+      etat: 'CLE_ABSENTE',
+      message: 'Ajoutez ODDSRELAY_API_KEY dans Render pour lancer le diagnostic.'
+    });
+  }
+
+  if (dernierDiagnosticOddsRelay && Date.now() - dernierDiagnosticOddsRelayAt < 60000) {
+    return res.json({ succes: true, source: 'OddsRelay', cache: true, ...dernierDiagnosticOddsRelay });
+  }
+  if (!diagnosticOddsRelayEnCours) {
+    diagnosticOddsRelayEnCours = diagnostiquerOddsRelay(process.env.ODDSRELAY_API_KEY)
+      .then(resultat => {
+        dernierDiagnosticOddsRelay = resultat;
+        dernierDiagnosticOddsRelayAt = Date.now();
+        return resultat;
+      })
+      .finally(() => { diagnosticOddsRelayEnCours = null; });
+  }
+  try {
+    const resultat = await diagnosticOddsRelayEnCours;
+    return res.json({ succes: true, source: 'OddsRelay', cache: false, ...resultat });
+  } catch (erreur) {
+    console.error('Diagnostic OddsRelay :', erreur.message);
+    return res.status(erreur.status || 502).json({
+      succes: false,
+      source: 'OddsRelay',
+      etat: 'ERREUR_SOURCE',
+      erreur: erreur.message
+    });
+  }
+});
 
 app.get('/health', (req, res) => {
   res.json({

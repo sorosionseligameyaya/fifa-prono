@@ -42,7 +42,7 @@ const DELAI_API_MS = 5000;
 
 const etat = {
   nom: 'FIFA PRONO',
-  version: '3.0.4',
+  version: '3.0.5',
   source: 'PulseScore',
   donneesVerifiees: false,
   matchsAnalyses: 0,
@@ -1064,7 +1064,16 @@ app.get('/api/statistiques-fifa23', async (req, res) => {
     // Une seule actualisation de l'archive à la fois : les requêtes
     // concurrentes attendent puis relisent le cache au lieu de rappeler
     // PulseScore et de consommer inutilement le quota mensuel.
+    const debutAttenteActualisation = Date.now();
     while (fifa23StatsRefreshEnCours) {
+      if (Date.now() - debutAttenteActualisation >= 90000) {
+        res.set('Retry-After', '15');
+        return res.status(503).json({
+          succes: false,
+          erreur: 'Une actualisation des statistiques est toujours en cours. Réessaie dans quelques instants.',
+          code: 'ACTUALISATION_DEJA_EN_COURS'
+        });
+      }
       await attendre(250);
     }
 
@@ -1359,7 +1368,8 @@ app.get('/api/analyse-fifa23', async (req, res) => {
       'http://127.0.0.1:' + PORT + '/api/statistiques-fifa23';
 
     const response = await fetch(url, {
-      signal: AbortSignal.timeout(30000)
+      // L'archive peut nécessiter plusieurs appels PulseScore séquentiels.
+      signal: AbortSignal.timeout(90000)
     });
     const donnees = await response.json();
 

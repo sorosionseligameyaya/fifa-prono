@@ -10,6 +10,7 @@ const validerEquipes = require('./lib/valider-equipes');
 const evaluerAgeCache = require('./lib/evaluer-age-cache');
 const planifierPagination = require('./lib/planifier-pagination');
 const dedoublonnerEvenements = require('./lib/dedoublonner-evenements');
+const evaluerDiagnostic = require('./lib/evaluer-diagnostic');
 
 const app = express();
 const PORT = process.env.PORT || 10000;
@@ -49,7 +50,7 @@ const DELAI_API_MS = 5000;
 
 const etat = {
   nom: 'FIFA PRONO',
-  version: '3.9.0',
+  version: '4.0.0',
   source: 'PulseScore',
   donneesVerifiees: false,
   matchsAnalyses: 0,
@@ -445,6 +446,29 @@ app.get('/health', (req, res) => {
     serveur: 'ACTIF',
     version: etat.version,
     date: new Date().toISOString()
+  });
+});
+
+// =====================================
+// DIAGNOSTIC DE DISPONIBILITE
+// =====================================
+
+app.get('/api/diagnostic', (req, res) => {
+  const diagnostic = evaluerDiagnostic({
+    sourceConfiguree: Boolean(process.env.PULSESCORE_API_KEY),
+    baseConfiguree: Boolean(process.env.DATABASE_URL),
+    donneesVerifiees: etat.donneesVerifiees,
+    totalMatchs: matchs.length
+  });
+
+  // Ce diagnostic expose uniquement des états de configuration,
+  // jamais les clés API, URLs privées ou chaînes de connexion.
+  res.json({
+    succes: true,
+    projet: etat.nom,
+    version: etat.version,
+    date: new Date().toISOString(),
+    ...diagnostic
   });
 });
 

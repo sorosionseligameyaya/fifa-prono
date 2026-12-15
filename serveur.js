@@ -289,44 +289,21 @@ async function interrogerPulseScore(chemin) {
 // =====================================
 
 async function recupererEvenements() {
-  const key = process.env.PULSESCORE_API_KEY;
+  const resultat = await interrogerPulseScore(
+    '/soccer/events?page=1&limit=100'
+  );
 
-  if (!key) {
-    throw new Error('Clé PULSESCORE_API_KEY absente.');
-  }
-
-  const attente = DELAI_API_MS -
-    (Date.now() - dernierAppelAPI);
-
-  if (attente > 0) {
-    await attendre(attente);
-  }
-
-  dernierAppelAPI = Date.now();
-
-  const url = API_BASE + '/soccer/events?page=1&limit=100';
-
-  const response = await fetch(url, {
-    method: 'GET',
-    headers: {
-      'X-Secret': key,
-      'Accept': 'application/json',
-      'Accept-Encoding': 'gzip'
-    },
-    signal: AbortSignal.timeout(20000)
-  });
-
-  if (response.status === 429) {
+  if (resultat.statut_http === 429) {
     throw new Error('Limite PulseScore atteinte (429).');
   }
 
-  if (!response.ok) {
-    throw new Error('Erreur PulseScore HTTP ' + response.status);
+  if (!resultat.succes) {
+    throw new Error('Erreur PulseScore HTTP ' + resultat.statut_http);
   }
 
-  const data = await response.json();
+  const data = resultat.reponse;
 
-  if (!Array.isArray(data.events)) {
+  if (!Array.isArray(data?.events)) {
     throw new Error('Réponse PulseScore non reconnue.');
   }
 
@@ -1392,54 +1369,25 @@ app.get('/api/analyse-fifa23', async (req, res) => {
 // =====================================
 
 async function recupererDetailEvenement(id) {
-  const key = process.env.PULSESCORE_API_KEY;
-
-  if (!key) {
-    throw new Error('Clé PULSESCORE_API_KEY absente.');
-  }
-
   if (!/^\d+$/.test(String(id))) {
     throw new Error('Identifiant de match invalide.');
   }
 
-  const attente = DELAI_API_MS -
-    (Date.now() - dernierAppelAPI);
+  // Tous les appels PulseScore passent par la même file d'attente :
+  // cela évite les appels simultanés et réduit les risques de HTTP 429.
+  const resultat = await interrogerPulseScore(
+    '/soccer/events/' + encodeURIComponent(id)
+  );
 
-  if (attente > 0) {
-    await attendre(attente);
-  }
-
-  dernierAppelAPI = Date.now();
-
-  const url = API_BASE + '/soccer/events/' +
-    encodeURIComponent(id);
-
-  const response = await fetch(url, {
-    method: 'GET',
-    headers: {
-      'X-Secret': key,
-      'Accept': 'application/json',
-      'Accept-Encoding': 'gzip'
-    },
-    signal: AbortSignal.timeout(20000)
-  });
-
-  if (response.status === 429) {
+  if (resultat.statut_http === 429) {
     throw new Error('Limite PulseScore atteinte (429).');
   }
 
-  if (!response.ok) {
-    throw new Error('Erreur PulseScore HTTP ' + response.status);
+  if (!resultat.succes) {
+    throw new Error('Erreur PulseScore HTTP ' + resultat.statut_http);
   }
 
-  const resultat = await response.json();
-
-  console.log(
-    'REPONSE BRUTE DETAIL PULSESCORE :',
-    JSON.stringify(resultat, null, 2)
-  );
-
-  const evenement = resultat.data ?? resultat;
+  const evenement = resultat.reponse?.data ?? resultat.reponse;
 
   if (!evenement || typeof evenement !== 'object') {
     throw new Error('Détails du match introuvables.');

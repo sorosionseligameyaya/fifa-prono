@@ -745,14 +745,16 @@
         creerElement('strong', '', data.equipe1.equipe),
         creerElement('p', 'muted',
           data.equipe1.matchs + ' matchs historiques · ' +
-          data.equipe1.taux_victoires + ' % de victoires')
+          data.equipe1.taux_victoires + ' % de victoires · ' +
+          (data.fiabilite?.equipe1 || 'Fiabilité non évaluée'))
       );
 
       blocEquipe2.append(
         creerElement('strong', '', data.equipe2.equipe),
         creerElement('p', 'muted',
           data.equipe2.matchs + ' matchs historiques · ' +
-          data.equipe2.taux_victoires + ' % de victoires')
+          data.equipe2.taux_victoires + ' % de victoires · ' +
+          (data.fiabilite?.equipe2 || 'Fiabilité non évaluée'))
       );
 
       equipes.append(blocEquipe1, blocEquipe2);

@@ -220,4 +220,4 @@ assert.equal(evaluerDiagnostic({
   donneesVerifiees: true, totalMatchs: '8'
 }).donnees_verifiees, true);
 
-process.stdout.write('Vérifications FIFA PRONO : 72 tests réussis.\\n');
+process.stdout.write('Vérifications FIFA PRONO : 73 tests réussis.\\n');

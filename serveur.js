@@ -3,6 +3,14 @@ const express = require('express');
 const cors = require('cors');
 const path = require('path');
 const { Pool } = require('pg');
+const cacheStatistiquesValide = require('./lib/validation-statistiques');
+const evaluerQualiteDonnees = require('./lib/evaluer-qualite-donnees');
+const { normaliserNomEquipe, chercherEquipe } = require('./lib/recherche-equipe');
+const validerEquipes = require('./lib/valider-equipes');
+const evaluerAgeCache = require('./lib/evaluer-age-cache');
+const planifierPagination = require('./lib/planifier-pagination');
+const dedoublonnerEvenements = require('./lib/dedoublonner-evenements');
+const evaluerDiagnostic = require('./lib/evaluer-diagnostic');
 
 const app = express();
 const PORT = process.env.PORT || 10000;
@@ -21,7 +29,7 @@ app.use(express.json({ limit: '100kb' }));
 app.use(express.static(path.join(__dirname, 'public')));
 
 // =====================================
-// FIFA PRONO V3
+// FIFA PRONO V4.1.0
 // =====================================
 
 const API_BASE = 'https://api.pulsescore.net/api/onexbet';
@@ -34,11 +42,15 @@ const CATEGORIES = [
 ];
 
 const CACHE_MS = 45000;
+const FIFA23_CACHE_TTL_MS = Math.max(
+  60_000,
+  Number(process.env.FIFA23_CACHE_TTL_MS) || 24 * 60 * 60 * 1000
+);
 const DELAI_API_MS = 5000;
 
 const etat = {
   nom: 'FIFA PRONO',
-  version: '3.0.0',
+  version: '4.1.0',
   source: 'PulseScore',
   donneesVerifiees: false,
   matchsAnalyses: 0,
@@ -52,6 +64,7 @@ let dernierChargement = 0;
 let dernierAppelAPI = 0;
 let fileRequetesPulseScore = Promise.resolve();
 let chargementEnCours = null;
+let fifa23StatsRefreshEnCours = false;
 
 // =====================================
 // OUTILS
@@ -285,44 +298,21 @@ async function interrogerPulseScore(chemin) {
 // =====================================
 
 async function recupererEvenements() {
-  const key = process.env.PULSESCORE_API_KEY;
+  const resultat = await interrogerPulseScore(
+    '/soccer/events?page=1&limit=100'
+  );
 
-  if (!key) {
-    throw new Error('Clé PULSESCORE_API_KEY absente.');
-  }
-
-  const attente = DELAI_API_MS -
-    (Date.now() - dernierAppelAPI);
-
-  if (attente > 0) {
-    await attendre(attente);
-  }
-
-  dernierAppelAPI = Date.now();
-
-  const url = API_BASE + '/soccer/events?page=1&limit=100';
-
-  const response = await fetch(url, {
-    method: 'GET',
-    headers: {
-      'X-Secret': key,
-      'Accept': 'application/json',
-      'Accept-Encoding': 'gzip'
-    },
-    signal: AbortSignal.timeout(20000)
-  });
-
-  if (response.status === 429) {
+  if (resultat.statut_http === 429) {
     throw new Error('Limite PulseScore atteinte (429).');
   }
 
-  if (!response.ok) {
-    throw new Error('Erreur PulseScore HTTP ' + response.status);
+  if (!resultat.succes) {
+    throw new Error('Erreur PulseScore HTTP ' + resultat.statut_http);
   }
 
-  const data = await response.json();
+  const data = resultat.reponse;
 
-  if (!Array.isArray(data.events)) {
+  if (!Array.isArray(data?.events)) {
     throw new Error('Réponse PulseScore non reconnue.');
   }
 
@@ -460,6 +450,29 @@ app.get('/health', (req, res) => {
 });
 
 // =====================================
+// DIAGNOSTIC DE DISPONIBILITE
+// =====================================
+
+app.get('/api/diagnostic', (req, res) => {
+  const diagnostic = evaluerDiagnostic({
+    sourceConfiguree: Boolean(process.env.PULSESCORE_API_KEY),
+    baseConfiguree: Boolean(process.env.DATABASE_URL),
+    donneesVerifiees: etat.donneesVerifiees,
+    totalMatchs: matchs.length
+  });
+
+  // Ce diagnostic expose uniquement des états de configuration,
+  // jamais les clés API, URLs privées ou chaînes de connexion.
+  res.json({
+    succes: true,
+    projet: etat.nom,
+    version: etat.version,
+    date: new Date().toISOString(),
+    ...diagnostic
+  });
+});
+
+// =====================================
 // STATUT
 // =====================================
 
@@ -583,7 +596,23 @@ app.get('/api/diagnostic-formats', async (req, res) => {
   }
 });
 app.get('/api/etat-cache-fifa23', async (req, res) => {
+  if (!poolNeon) {
+    return res.status(503).json({
+      succes: false,
+      cache: 'INDISPONIBLE',
+      erreur: 'La variable DATABASE_URL est absente.'
+    });
+  }
+
   try {
+    await poolNeon.query(`
+      CREATE TABLE IF NOT EXISTS fifa23_cache (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        donnees JSONB NOT NULL,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `);
+
     const resultat = await poolNeon.query(
       `SELECT
          donnees->>'total_equipes' AS total_equipes,
@@ -861,8 +890,17 @@ app.get('/api/recherche-ligues-fifa', async (req, res) => {
     }
 
     const contenu = premier.reponse;
-    const totalPages = contenu?.totalPages || 1;
-    const toutesLesLigues = [...(contenu?.leagues || [])];
+    const totalPagesAnnoncees = Math.max(1, Number(contenu?.totalPages) || 1);
+    // Recherche de diagnostic plafonnée à 5 pages pour protéger le quota
+    // PulseScore : cet endpoint n'est pas nécessaire au chargement normal.
+    const MAX_PAGES_RECHERCHE_LIGUES = 5;
+    const totalPages = Math.min(
+      totalPagesAnnoncees,
+      MAX_PAGES_RECHERCHE_LIGUES
+    );
+    const toutesLesLigues = Array.isArray(contenu?.leagues)
+      ? [...contenu.leagues]
+      : [];
 
     for (let page = 2; page <= totalPages; page++) {
       const resultat = await interrogerPulseScore(
@@ -884,6 +922,8 @@ app.get('/api/recherche-ligues-fifa', async (req, res) => {
       succes: true,
       diagnostic: 'Recherche automatique des ligues FIFA',
       pages_parcourues: totalPages,
+      pages_annoncees: totalPagesAnnoncees,
+      archive_complete: totalPages >= totalPagesAnnoncees,
       total_ligues: toutesLesLigues.length,
       ligues_detectees: liguesFifa.length,
       ligues: liguesFifa
@@ -1004,20 +1044,135 @@ app.get('/api/test-anciens-fifa23', async (req, res) => {
 // =====================================
 
 app.get('/api/statistiques-fifa23', async (req, res) => {
-  try {
-      
-    if (poolNeon) {
-      const cache = await poolNeon.query(
-        'SELECT donnees FROM fifa23_cache WHERE id = 1'
-      );
+  let cachePerime = null;
+  let stockageCacheDisponible = Boolean(poolNeon);
+  let avertissementStockageCache = null;
 
-      if (cache.rows.length > 0) {
-        return res.json({
-          ...cache.rows[0].donnees,
-          source_cache: 'Neon PostgreSQL'
-        });
+  // Le validateur partagé est couvert par des tests unitaires.
+
+
+  const servirCachePerime = () => {
+    if (!cachePerime || !cacheStatistiquesValide(cachePerime.donnees)) return false;
+    const evaluationAge = evaluerAgeCache(cachePerime.updated_at, Date.now(), FIFA23_CACHE_TTL_MS);
+    if (!evaluationAge.valide) return false;
+    const age = evaluationAge.age_ms;
+
+    res.set('Warning', '110 - "Réponse historique : cache périmé"');
+    res.json({
+      ...cachePerime.donnees,
+      source_cache: 'Neon PostgreSQL',
+      age_cache_ms: age,
+      cache_frais: false,
+      cache_perime_utilise: true,
+      avertissement_cache:
+        'PulseScore est temporairement indisponible. Les statistiques affichées proviennent du dernier cache enregistré et peuvent être anciennes.'
+    });
+    return true;
+  };
+
+  try {
+
+    if (stockageCacheDisponible) {
+      try {
+        // Le cache est facultatif : une panne Neon ne doit pas bloquer
+        // la récupération directe des statistiques depuis PulseScore.
+        await poolNeon.query(`
+          CREATE TABLE IF NOT EXISTS fifa23_cache (
+            id INTEGER PRIMARY KEY CHECK (id = 1),
+            donnees JSONB NOT NULL,
+            updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+          )
+        `);
+
+        const cache = await poolNeon.query(
+          'SELECT donnees, updated_at FROM fifa23_cache WHERE id = 1'
+        );
+
+        if (cache.rows.length > 0) {
+          if (cacheStatistiquesValide(cache.rows[0].donnees)) {
+            cachePerime = cache.rows[0];
+          } else {
+            console.warn('Cache FIFA 23 ignoré : structure ou valeurs statistiques invalides.');
+          }
+          const evaluationAge = evaluerAgeCache(
+            cache.rows[0].updated_at,
+            Date.now(),
+            FIFA23_CACHE_TTL_MS
+          );
+          const ageCacheMs = evaluationAge.age_ms;
+
+          if (cachePerime && evaluationAge.valide && evaluationAge.frais) {
+            return res.json({
+              ...cache.rows[0].donnees,
+              source_cache: 'Neon PostgreSQL',
+              age_cache_ms: ageCacheMs,
+              cache_frais: true
+            });
+          }
+
+          console.log('Cache FIFA 23 expiré : actualisation des statistiques.');
+        }
+      } catch (error) {
+        stockageCacheDisponible = false;
+        avertissementStockageCache =
+          'Neon PostgreSQL est indisponible : les statistiques seront récupérées sans cache.';
+        console.error('Lecture du cache FIFA 23 impossible :', error.message);
       }
     }
+
+    // Une seule actualisation de l'archive à la fois : les requêtes
+    // concurrentes attendent puis relisent le cache au lieu de rappeler
+    // PulseScore et de consommer inutilement le quota mensuel.
+    const debutAttenteActualisation = Date.now();
+    while (fifa23StatsRefreshEnCours) {
+      if (Date.now() - debutAttenteActualisation >= 90000) {
+        res.set('Retry-After', '15');
+        return res.status(503).json({
+          succes: false,
+          erreur: 'Une actualisation des statistiques est toujours en cours. Réessaie dans quelques instants.',
+          code: 'ACTUALISATION_DEJA_EN_COURS'
+        });
+      }
+      await attendre(250);
+    }
+
+    fifa23StatsRefreshEnCours = true;
+    try {
+      if (stockageCacheDisponible) {
+        try {
+          const cacheApresAttente = await poolNeon.query(
+            'SELECT donnees, updated_at FROM fifa23_cache WHERE id = 1'
+          );
+          if (cacheApresAttente.rows.length > 0) {
+            if (cacheStatistiquesValide(cacheApresAttente.rows[0].donnees)) {
+              cachePerime = cacheApresAttente.rows[0];
+            } else {
+              cachePerime = null;
+              console.warn('Cache FIFA 23 ignoré après attente : données invalides.');
+            }
+            const evaluationAge = evaluerAgeCache(
+              cacheApresAttente.rows[0].updated_at,
+              Date.now(),
+              FIFA23_CACHE_TTL_MS
+            );
+            const age = evaluationAge.age_ms;
+            if (cachePerime && evaluationAge.valide && evaluationAge.frais) {
+              return res.json({
+                ...cacheApresAttente.rows[0].donnees,
+                source_cache: 'Neon PostgreSQL',
+                age_cache_ms: age,
+                cache_frais: true
+              });
+            }
+          }
+        } catch (error) {
+          stockageCacheDisponible = false;
+          avertissementStockageCache =
+            'Neon PostgreSQL est indisponible : actualisation sans cache.';
+          console.error('Relecture du cache FIFA 23 impossible :', error.message);
+        }
+      }
+
 const nomLigue = encodeURIComponent(
   'FIFA 23. Volta daily league'
 );
@@ -1029,6 +1184,7 @@ const premierePage = await interrogerPulseScore(
 );
 
 if (!premierePage.succes) {
+  if (servirCachePerime()) return;
   return res.status(502).json({
     succes: false,
     erreur: 'Échec de récupération de la première page.',
@@ -1039,17 +1195,25 @@ if (!premierePage.succes) {
 const contenu = premierePage.reponse;
 
 if (!Array.isArray(contenu?.results)) {
+  if (servirCachePerime()) return;
   return res.status(502).json({
     succes: false,
     erreur: 'Format de réponse PulseScore invalide.'
   });
 }
 
-const totalAnnonce = Number(contenu.total) || 0;
-
-const totalPages = totalAnnonce > 0
-  ? Math.ceil(totalAnnonce / limite)
-  : Number(contenu.totalPages) || 1;
+// Garde-fou : 12 pages maximum par actualisation pour maîtriser
+// le quota PulseScore. Le calcul est isolé et couvert par des tests.
+const MAX_PAGES_PAR_ACTUALISATION = 12;
+const planPagination = planifierPagination(
+  contenu,
+  limite,
+  MAX_PAGES_PAR_ACTUALISATION
+);
+const totalAnnonce = planPagination.total_annonce;
+const totalPagesAnnoncees = planPagination.pages_annoncees;
+const totalPages = planPagination.pages_a_lire;
+const archiveComplete = planPagination.archive_complete;
 
 let evenements = [...contenu.results];
 const pagesRecues = [1];
@@ -1063,6 +1227,7 @@ for (let page = 2; page <= totalPages; page++) {
     !resultat.succes ||
     !Array.isArray(resultat.reponse?.results)
   ) {
+    if (servirCachePerime()) return;
     return res.status(502).json({
       succes: false,
       erreur: 'Une page de résultats n’a pas pu être récupérée.',
@@ -1077,24 +1242,37 @@ for (let page = 2; page <= totalPages; page++) {
   pagesRecues.push(page);
 }
 
-const filtres = evenements.filter(e =>
-  e &&
-  e.isVirtual === true &&
-  e.format?.kind === 'esports' &&
-  e.league === 'FIFA 23. Volta daily league' &&
-  /^\d+$/.test(String(e.score?.home)) &&
-  /^\d+$/.test(String(e.score?.away))
-);
+const filtres = evenements.filter(e => {
+  if (
+    !e ||
+    e.isVirtual !== true ||
+    e.format?.kind !== 'esports' ||
+    e.league !== 'FIFA 23. Volta daily league' ||
+    typeof e.home !== 'string' ||
+    !e.home.trim() ||
+    typeof e.away !== 'string' ||
+    !e.away.trim() ||
+    !/^\d+$/.test(String(e.score?.home)) ||
+    !/^\d+$/.test(String(e.score?.away))
+  ) return false;
 
-const uniques = new Map();
+  const butsDomicile = Number(e.score.home);
+  const butsExterieur = Number(e.score.away);
+  return Number.isSafeInteger(butsDomicile) &&
+    Number.isSafeInteger(butsExterieur);
+});
 
-for (const e of filtres) {
-  if (e.eventId) {
-    uniques.set(String(e.eventId), e);
-  }
+const matchsHistoriques = dedoublonnerEvenements(filtres);
+
+// Ne jamais remplacer un cache exploitable par une archive vide ou invalide.
+if (matchsHistoriques.length === 0) {
+  if (servirCachePerime()) return;
+  return res.status(502).json({
+    succes: false,
+    erreur: 'Aucun match historique exploitable reçu. Le cache existant est conservé.'
+  });
 }
 
-const matchsHistoriques = Array.from(uniques.values());
 const equipes = {};
 
 function creerEquipe(nom) {
@@ -1194,28 +1372,50 @@ const donneesStatistiques = {
   diagnostic: 'Statistiques historiques FIFA 23',
   source: 'PulseScore',
   ligue: 'FIFA 23. Volta daily league',
-  pages_parcourues: totalPages,
+  pages_parcourues: pagesRecues.length,
+  pages_annoncees: totalPagesAnnoncees,
+  archive_complete: archiveComplete,
   total_evenements_recus: evenements.length,
   total_matchs_exploites: matchsHistoriques.length,
   total_equipes: statistiques.length,
-  avertissement:
-    'Données issues de l’archive /results. Le statut final individuel n’est pas exposé explicitement.',
+  avertissement: archiveComplete
+    ? 'Données issues de l’archive /results. Le statut final individuel n’est pas exposé explicitement : statistiques indicatives.'
+    : 'Archive partielle : seules les ' + MAX_PAGES_PAR_ACTUALISATION +
+      ' premières pages sur ' + totalPagesAnnoncees +
+      ' ont été consultées pour protéger le quota PulseScore. Le statut final individuel n’est pas exposé explicitement : statistiques indicatives.',
   statistiques
 };
 
-if (poolNeon) {
-  await poolNeon.query(
-    `INSERT INTO fifa23_cache (id, donnees)
-     VALUES (1, $1::jsonb)
-     ON CONFLICT (id)
-     DO UPDATE SET
-       donnees = EXCLUDED.donnees,
-       updated_at = NOW()`,
-    [JSON.stringify(donneesStatistiques)]
-  );
+if (stockageCacheDisponible) {
+  try {
+    await poolNeon.query(
+      `INSERT INTO fifa23_cache (id, donnees)
+       VALUES (1, $1::jsonb)
+       ON CONFLICT (id)
+       DO UPDATE SET
+         donnees = EXCLUDED.donnees,
+         updated_at = NOW()`,
+      [JSON.stringify(donneesStatistiques)]
+    );
+  } catch (error) {
+    stockageCacheDisponible = false;
+    avertissementStockageCache =
+      'Statistiques récupérées depuis PulseScore, mais leur sauvegarde dans Neon a échoué.';
+    console.error('Écriture du cache FIFA 23 impossible :', error.message);
+  }
+}
+
+if (!stockageCacheDisponible) {
+  donneesStatistiques.stockage_cache_disponible = false;
+  donneesStatistiques.avertissement_stockage_cache =
+    avertissementStockageCache ||
+    'Cache Neon indisponible : données récupérées sans sauvegarde persistante.';
 }
 
 return res.json(donneesStatistiques);
+    } finally {
+      fifa23StatsRefreshEnCours = false;
+    }
 } catch (error) {
   res.status(503).json({
     succes: false,
@@ -1226,20 +1426,24 @@ return res.json(donneesStatistiques);
 
 app.get('/api/analyse-fifa23', async (req, res) => {
   try {
-    const equipe1 = String(req.query.equipe1 || '').trim();
-    const equipe2 = String(req.query.equipe2 || '').trim();
-
-    if (!equipe1 || !equipe2) {
-      return res.status(400).json({
+    const validation = validerEquipes(req.query.equipe1, req.query.equipe2);
+    if (!validation.valide) {
+      return res.status(validation.statut).json({
         succes: false,
-        erreur: 'Indique equipe1 et equipe2.'
+        erreur: validation.erreur
       });
     }
+    const { equipe1, equipe2 } = validation;
 
+    // Appel interne local : évite un détour par le domaine public Render
+    // et les délais supplémentaires d'un auto-appel externe.
     const url =
-      'https://fifa-prono.onrender.com/api/statistiques-fifa23';
+      'http://127.0.0.1:' + PORT + '/api/statistiques-fifa23';
 
-    const response = await fetch(url);
+    const response = await fetch(url, {
+      // L'archive peut nécessiter plusieurs appels PulseScore séquentiels.
+      signal: AbortSignal.timeout(90000)
+    });
     const donnees = await response.json();
 
     if (
@@ -1253,20 +1457,34 @@ app.get('/api/analyse-fifa23', async (req, res) => {
       });
     }
 
-    const trouverEquipe = nom =>
-      donnees.statistiques.find(
-        e => e.equipe.toLowerCase() === nom.toLowerCase()
-      );
+    const correspondancesA = chercherEquipe(donnees.statistiques, equipe1);
+    const correspondancesB = chercherEquipe(equipe2);
 
-    const a = trouverEquipe(equipe1);
-    const b = trouverEquipe(equipe2);
+    if (normaliserNomEquipe(equipe1) === normaliserNomEquipe(equipe2)) {
+      return res.status(400).json({
+        succes: false,
+        erreur: 'Les deux noms désignent la même équipe.'
+      });
+    }
+
+    if (correspondancesA.length > 1 || correspondancesB.length > 1) {
+      return res.status(409).json({
+        succes: false,
+        erreur: 'Nom d’équipe ambigu après normalisation. Utilise le nom exact affiché dans la liste.'
+      });
+    }
+
+    const a = correspondancesA[0];
+    const b = correspondancesB[0];
 
     if (!a || !b) {
       return res.status(404).json({
         succes: false,
         erreur: 'Équipe introuvable.',
         equipes_disponibles:
-          donnees.statistiques.map(e => e.equipe)
+          donnees.statistiques
+            .filter(e => e && typeof e.equipe === 'string')
+            .map(e => e.equipe)
       });
     }
 
@@ -1348,8 +1566,26 @@ app.get('/api/analyse-fifa23', async (req, res) => {
         equipe2: fiabilite(b.matchs),
         nombre_matchs_total: a.matchs + b.matchs
       },
+      qualite_donnees: evaluerQualiteDonnees({
+        matchsEquipe1: a.matchs,
+        matchsEquipe2: b.matchs,
+        archiveComplete: donnees.archive_complete,
+        cachePerime: donnees.cache_perime_utilise === true
+      }),
+      source_cache: donnees.source_cache || 'PulseScore',
+      cache_frais: donnees.cache_frais === true,
+      cache_perime_utilise: donnees.cache_perime_utilise === true,
+      age_cache_ms: Number.isFinite(donnees.age_cache_ms)
+        ? donnees.age_cache_ms
+        : null,
+      avertissement_cache: donnees.avertissement_cache || null,
+      stockage_cache_disponible: donnees.stockage_cache_disponible !== false,
+      avertissement_stockage_cache: donnees.avertissement_stockage_cache || null,
+      archive_complete: donnees.archive_complete,
+      pages_parcourues: donnees.pages_parcourues,
+      pages_annoncees: donnees.pages_annoncees,
       avertissement:
-        'Les tendances sont des moyennes historiques des deux équipes. Elles ne représentent pas des probabilités garanties pour cette confrontation.'
+        'Les tendances sont des moyennes historiques des deux équipes. Elles ne représentent pas des probabilités garanties pour cette confrontation. Les archives PulseScore utilisées ne fournissent pas un statut final explicite pour chaque événement : ces statistiques doivent donc être considérées comme indicatives.'
     });
 
   } catch (error) {
@@ -1365,54 +1601,25 @@ app.get('/api/analyse-fifa23', async (req, res) => {
 // =====================================
 
 async function recupererDetailEvenement(id) {
-  const key = process.env.PULSESCORE_API_KEY;
-
-  if (!key) {
-    throw new Error('Clé PULSESCORE_API_KEY absente.');
-  }
-
   if (!/^\d+$/.test(String(id))) {
     throw new Error('Identifiant de match invalide.');
   }
 
-  const attente = DELAI_API_MS -
-    (Date.now() - dernierAppelAPI);
+  // Tous les appels PulseScore passent par la même file d'attente :
+  // cela évite les appels simultanés et réduit les risques de HTTP 429.
+  const resultat = await interrogerPulseScore(
+    '/soccer/events/' + encodeURIComponent(id)
+  );
 
-  if (attente > 0) {
-    await attendre(attente);
-  }
-
-  dernierAppelAPI = Date.now();
-
-  const url = API_BASE + '/soccer/events/' +
-    encodeURIComponent(id);
-
-  const response = await fetch(url, {
-    method: 'GET',
-    headers: {
-      'X-Secret': key,
-      'Accept': 'application/json',
-      'Accept-Encoding': 'gzip'
-    },
-    signal: AbortSignal.timeout(20000)
-  });
-
-  if (response.status === 429) {
+  if (resultat.statut_http === 429) {
     throw new Error('Limite PulseScore atteinte (429).');
   }
 
-  if (!response.ok) {
-    throw new Error('Erreur PulseScore HTTP ' + response.status);
+  if (!resultat.succes) {
+    throw new Error('Erreur PulseScore HTTP ' + resultat.statut_http);
   }
 
-  const resultat = await response.json();
-
-  console.log(
-    'REPONSE BRUTE DETAIL PULSESCORE :',
-    JSON.stringify(resultat, null, 2)
-  );
-
-  const evenement = resultat.data ?? resultat;
+  const evenement = resultat.reponse?.data ?? resultat.reponse;
 
   if (!evenement || typeof evenement !== 'object') {
     throw new Error('Détails du match introuvables.');

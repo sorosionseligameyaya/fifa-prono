@@ -5,7 +5,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#101827">
-  <title>FIFA PRONO V2</title>
+  <title>FIFA PRONO V4.1.0</title>
 
   <style>
     :root {
@@ -354,7 +354,7 @@
         Analyser les deux équipes
       </button>
 
-      <p id="message-analyse-fifa" class="muted">
+      <p id="message-analyse-fifa" class="muted" aria-live="polite">
         Chargement des équipes...
       </p>
     </div>
@@ -388,7 +388,7 @@
 </main>
 
 <footer>
-  FIFA PRONO · Version <span id="version">2.0.0</span>
+  FIFA PRONO · Version <span id="version">4.1.0</span>
   · Aucun pari n'est garanti.
 </footer>
 
@@ -642,9 +642,11 @@
   // =====================================
 
   let equipesFifaChargees = false;
+  let equipesFifaEnChargement = false;
 
   async function chargerEquipesFifa() {
-    if (equipesFifaChargees) return;
+    if (equipesFifaChargees || equipesFifaEnChargement) return;
+    equipesFifaEnChargement = true;
 
     const message = document.getElementById('message-analyse-fifa');
     const select1 = document.getElementById('equipe-fifa-1');
@@ -687,13 +689,44 @@
       }
 
       equipesFifaChargees = true;
-      message.textContent =
-        select1.options.length + ' équipes disponibles.';
+
+      const ageCache = Number(data.age_cache_ms);
+      const ageLisible = Number.isFinite(ageCache) && ageCache >= 0
+        ? ageCache < 60000
+          ? 'moins d’une minute'
+          : ageCache < 3600000
+            ? Math.floor(ageCache / 60000) + ' min'
+            : Math.floor(ageCache / 3600000) + ' h'
+        : null;
+
+      const etatCache = data.cache_perime_utilise
+        ? 'Cache ancien utilisé — actualisation indisponible'
+        : data.cache_frais
+          ? 'Cache Neon à jour'
+          : data.stockage_cache_disponible === false
+            ? 'Données récupérées sans cache Neon'
+            : 'Données récupérées depuis PulseScore';
+
+      const etatArchive = data.archive_complete === false
+        ? 'Archive partielle (' + (data.pages_parcourues || 0) +
+          '/' + (data.pages_annoncees || '?') + ' pages)'
+        : data.archive_complete === true
+          ? 'Archive complète selon les pages annoncées'
+          : null;
+
+      message.textContent = [
+        select1.options.length + ' équipes disponibles.',
+        etatCache,
+        ageLisible ? 'Âge : ' + ageLisible : null,
+        etatArchive
+      ].filter(Boolean).join(' · ');
 
     } catch (error) {
       message.textContent =
         'Impossible de charger les équipes. Réessaie plus tard.';
       console.error(error);
+    } finally {
+      equipesFifaEnChargement = false;
     }
   }
 
@@ -734,16 +767,109 @@
         throw new Error(data.erreur || 'Analyse indisponible.');
       }
 
-      const titre = document.createElement('h3');
-      titre.textContent = 'Résultat de l’analyse';
+      const titre = creerElement('h3', '', 'Résultat de l’analyse');
       resultat.appendChild(titre);
 
-      const contenu = document.createElement('pre');
-      contenu.className = 'card';
-      contenu.style.whiteSpace = 'pre-wrap';
-      contenu.style.overflowWrap = 'anywhere';
-      contenu.textContent = JSON.stringify(data, null, 2);
-      resultat.appendChild(contenu);
+      const equipes = creerElement('div', 'grid');
+      const blocEquipe1 = creerElement('div', 'card');
+      const blocEquipe2 = creerElement('div', 'card');
+
+      blocEquipe1.append(
+        creerElement('strong', '', data.equipe1.equipe),
+        creerElement('p', 'muted',
+          data.equipe1.matchs + ' matchs dans l’archive · ' +
+          data.equipe1.taux_victoires + ' % de victoires · ' +
+          (data.fiabilite?.equipe1 || 'Fiabilité non évaluée'))
+      );
+
+      blocEquipe2.append(
+        creerElement('strong', '', data.equipe2.equipe),
+        creerElement('p', 'muted',
+          data.equipe2.matchs + ' matchs dans l’archive · ' +
+          data.equipe2.taux_victoires + ' % de victoires · ' +
+          (data.fiabilite?.equipe2 || 'Fiabilité non évaluée'))
+      );
+
+      equipes.append(blocEquipe1, blocEquipe2);
+      resultat.appendChild(equipes);
+
+      const buts = creerElement('div', 'card');
+      buts.appendChild(creerElement('h3', '', 'Buts attendus (estimation historique)'));
+      buts.appendChild(creerElement('p', '',
+        data.buts_attendus.equipe1 + ' – ' +
+        data.buts_attendus.equipe2 +
+        ' · Total estimé : ' + data.buts_attendus.total
+      ));
+      resultat.appendChild(buts);
+
+      const tendances = creerElement('div', 'card');
+      tendances.appendChild(creerElement('h3', '', 'Tendances historiques'));
+      tendances.append(
+        creerElement('p', '',
+          'Plus de 1,5 but : ' + data.tendances_historiques.plus_de_1_5 + ' %'),
+        creerElement('p', '',
+          'Plus de 2,5 buts : ' + data.tendances_historiques.plus_de_2_5 + ' %'),
+        creerElement('p', '',
+          'Les deux équipes marquent : ' + data.tendances_historiques.btts + ' %')
+      );
+      resultat.appendChild(tendances);
+
+      const avantages = creerElement('div', 'card');
+      avantages.appendChild(creerElement('h3', '', 'Comparaison'));
+      avantages.append(
+        creerElement('p', '', 'Meilleur taux de victoires : ' + data.avantages.victoires),
+        creerElement('p', '', 'Meilleure attaque : ' + data.avantages.attaque),
+        creerElement('p', '', 'Meilleure défense : ' + data.avantages.defense)
+      );
+      resultat.appendChild(avantages);
+
+      const qualite = data.qualite_donnees;
+      if (qualite) {
+        const blocQualite = creerElement('div', 'card');
+        blocQualite.appendChild(creerElement('h3', '', 'Qualité des données'));
+        const niveaux = {
+          correct: 'Échantillon correct',
+          limite: 'Échantillon limité',
+          faible: 'Échantillon faible',
+          invalide: 'Échantillon invalide'
+        };
+        blocQualite.appendChild(creerElement(
+          'p',
+          'muted',
+          (niveaux[qualite.niveau_echantillon] || 'Qualité non évaluée') +
+          (qualite.matchs_echantillon_minimum !== null
+            ? ' · Minimum : ' + qualite.matchs_echantillon_minimum + ' matchs'
+            : '')
+        ));
+        (qualite.avertissements || []).forEach(texte => {
+          blocQualite.appendChild(creerElement('p', 'notice', texte));
+        });
+        blocQualite.appendChild(creerElement('p', 'muted', qualite.interpretation || ''));
+        resultat.appendChild(blocQualite);
+      }
+
+      const avertissements = [
+        data.avertissement,
+        data.avertissement_cache,
+        data.avertissement_stockage_cache
+      ].filter(Boolean);
+
+      if (data.cache_perime_utilise) {
+        const alerteCache = creerElement(
+          'p',
+          'notice',
+          'MODE SECOURS : anciennes statistiques du cache affichées. Vérifie leur date avant toute utilisation.'
+        );
+        resultat.appendChild(alerteCache);
+      }
+
+      const avertissement = creerElement(
+        'p',
+        'notice',
+        avertissements.join(' ')
+          || 'Ces chiffres décrivent le passé et ne garantissent aucun résultat.'
+      );
+      resultat.appendChild(avertissement);
 
       message.textContent = 'Analyse terminée.';
 
@@ -789,8 +915,7 @@ async function initialiser() {
   await Promise.all([
     chargerDonnees(),
     chargerStatut(),
-    chargerPronostics(),
-    chargerEquipesFifa()
+    chargerPronostics()
   ]);
 
 }

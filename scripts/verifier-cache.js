@@ -9,6 +9,7 @@ const evaluerAgeCache = require('../lib/evaluer-age-cache');
 const planifierPagination = require('../lib/planifier-pagination');
 const dedoublonnerEvenements = require('../lib/dedoublonner-evenements');
 const evaluerDiagnostic = require('../lib/evaluer-diagnostic');
+const estQuotaMensuelEpuise = require('../lib/quota-mensuel');
 
 const equipe = {
   equipe: 'PSG (Revs)',
@@ -221,6 +222,11 @@ assert.equal(evaluerDiagnostic({
 }).donnees_verifiees, true);
 
 
+// Détection du quota mensuel : ne pas confondre avec une limite temporaire.
+assert.equal(estQuotaMensuelEpuise(429, 'Monthly quota exceeded (500 requests/month on BASIC plan).'), true);
+assert.equal(estQuotaMensuelEpuise(429, 'Too many requests, retry after 60 seconds.'), false);
+assert.equal(estQuotaMensuelEpuise(503, 'Monthly quota exceeded.'), false);
+
 // Capacités disponibles et codes d'avertissement exploitables par l'interface.
 const diagnosticCapacites = evaluerDiagnostic({
   sourceConfiguree: true, baseConfiguree: false,
@@ -253,4 +259,15 @@ assert.equal(evaluerDiagnostic({
   donneesVerifiees: false, totalMatchs: 10
 }).capacites.consultation_donnees, false);
 
-process.stdout.write('Vérifications FIFA PRONO : 81 tests réussis.\\n');
+
+const diagnosticQuotaEpuise = evaluerDiagnostic({
+  sourceConfiguree: true, baseConfiguree: true,
+  sourceBloquee: true, donneesVerifiees: true, totalMatchs: 12
+});
+assert.equal(diagnosticQuotaEpuise.etat, 'DEGRADE');
+assert.equal(diagnosticQuotaEpuise.source_pulsescore, 'BLOQUEE_QUOTA');
+assert.equal(diagnosticQuotaEpuise.capacites.actualisation_matchs, false);
+assert.equal(diagnosticQuotaEpuise.capacites.consultation_donnees, true);
+assert.deepEqual(diagnosticQuotaEpuise.codes_avertissements, ['QUOTA_MENSUEL_EPUISE']);
+
+process.stdout.write('Vérifications FIFA PRONO : 89 tests réussis.\\n');

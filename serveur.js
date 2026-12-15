@@ -11,6 +11,7 @@ const evaluerAgeCache = require('./lib/evaluer-age-cache');
 const planifierPagination = require('./lib/planifier-pagination');
 const dedoublonnerEvenements = require('./lib/dedoublonner-evenements');
 const evaluerDiagnostic = require('./lib/evaluer-diagnostic');
+const estQuotaMensuelEpuise = require('./lib/quota-mensuel');
 
 const app = express();
 const PORT = process.env.PORT || 10000;
@@ -29,7 +30,7 @@ app.use(express.json({ limit: '100kb' }));
 app.use(express.static(path.join(__dirname, 'public')));
 
 // =====================================
-// FIFA PRONO V4.1.2
+// FIFA PRONO V4.2.0
 // =====================================
 
 const API_BASE = 'https://api.pulsescore.net/api/onexbet';
@@ -42,6 +43,7 @@ const CATEGORIES = [
 ];
 
 const CACHE_MS = 45000;
+const CACHE_MATCHS_TTL_MS = 2 * 60 * 1000;
 const FIFA23_CACHE_TTL_MS = Math.max(
   60_000,
   Number(process.env.FIFA23_CACHE_TTL_MS) || 24 * 60 * 60 * 1000
@@ -50,8 +52,12 @@ const DELAI_API_MS = 5000;
 
 const etat = {
   nom: 'FIFA PRONO',
-  version: '4.1.2',
+  version: '4.2.0',
   source: 'PulseScore',
+  quotaMensuelEpuise: false,
+  quotaBloqueDepuis: null,
+  cacheMatchsMisAJour: null,
+  cacheMatchsPerime: false,
   pulseScore: {
     dernierStatutHttp: null,
     message: null,
@@ -74,6 +80,74 @@ let dernierAppelAPI = 0;
 let fileRequetesPulseScore = Promise.resolve();
 let chargementEnCours = null;
 let fifa23StatsRefreshEnCours = false;
+let restaurationRuntime = Promise.resolve();
+
+async function persisterEtatRuntime() {
+  if (!poolNeon) return false;
+  await poolNeon.query(`
+    CREATE TABLE IF NOT EXISTS fifa_prono_runtime_state (
+      id INTEGER PRIMARY KEY CHECK (id = 1),
+      donnees JSONB NOT NULL,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  const donnees = {
+    matchs,
+    donneesVerifiees: etat.donneesVerifiees,
+    totalSource: etat.totalSource,
+    dernierControle: etat.dernierControle,
+    derniereErreur: etat.derniereErreur,
+    pulseScore: etat.pulseScore,
+    quotaMensuelEpuise: etat.quotaMensuelEpuise,
+    quotaBloqueDepuis: etat.quotaBloqueDepuis,
+    cacheMatchsMisAJour: etat.cacheMatchsMisAJour
+  };
+  await poolNeon.query(
+    `INSERT INTO fifa_prono_runtime_state (id, donnees, updated_at)
+     VALUES (1, $1::jsonb, NOW())
+     ON CONFLICT (id) DO UPDATE
+     SET donnees = EXCLUDED.donnees, updated_at = NOW()`,
+    [JSON.stringify(donnees)]
+  );
+  return true;
+}
+
+async function restaurerEtatRuntime() {
+  if (!poolNeon) return false;
+  await poolNeon.query(`
+    CREATE TABLE IF NOT EXISTS fifa_prono_runtime_state (
+      id INTEGER PRIMARY KEY CHECK (id = 1),
+      donnees JSONB NOT NULL,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  const resultat = await poolNeon.query(
+    'SELECT donnees FROM fifa_prono_runtime_state WHERE id = 1'
+  );
+  if (!resultat.rows.length) return false;
+
+  const donnees = resultat.rows[0].donnees || {};
+  if (Array.isArray(donnees.matchs)) matchs = donnees.matchs;
+  etat.donneesVerifiees = donnees.donneesVerifiees === true;
+  etat.totalSource = Number(donnees.totalSource) || 0;
+  etat.dernierControle = donnees.dernierControle || null;
+  etat.derniereErreur = donnees.derniereErreur || null;
+  etat.pulseScore = donnees.pulseScore && typeof donnees.pulseScore === 'object'
+    ? donnees.pulseScore
+    : etat.pulseScore;
+  etat.quotaMensuelEpuise = donnees.quotaMensuelEpuise === true;
+  etat.quotaBloqueDepuis = donnees.quotaBloqueDepuis || null;
+  etat.cacheMatchsMisAJour = donnees.cacheMatchsMisAJour || null;
+
+  const dateCache = Date.parse(etat.cacheMatchsMisAJour || '');
+  const ageCache = Number.isFinite(dateCache) ? Date.now() - dateCache : Infinity;
+  etat.cacheMatchsPerime = matchs.length === 0 || ageCache > CACHE_MATCHS_TTL_MS;
+  if (etat.cacheMatchsPerime) etat.donneesVerifiees = false;
+  if (Number.isFinite(ageCache) && ageCache >= 0) {
+    dernierChargement = Math.max(0, Date.now() - ageCache);
+  }
+  return true;
+}
 
 // =====================================
 // OUTILS
@@ -256,7 +330,7 @@ function normaliserMatch(e) {
 function messageErreurPulseScore(reponse, statut) {
   if (typeof reponse === 'string' && reponse.trim()) return reponse.trim().slice(0, 300);
   if (reponse && typeof reponse === 'object') {
-    const message = premierTexte(reponse.message, reponse.error, reponse.detail, reponse.description);
+    const message = premierTexte(reponse.message, reponse.error, reponse.detail, reponse.description, reponse.error?.message, reponse.data?.message);
     if (message) return message.slice(0, 300);
   }
   return statut === 429
@@ -265,6 +339,11 @@ function messageErreurPulseScore(reponse, statut) {
 }
 
 async function interrogerPulseScore(chemin) {
+  await restaurationRuntime;
+  if (etat.quotaMensuelEpuise) {
+    throw new Error('Quota mensuel PulseScore épuisé : appel bloqué pour éviter de consommer de nouvelles requêtes.');
+  }
+
   const key = process.env.PULSESCORE_API_KEY;
 
   if (!key) {
@@ -317,6 +396,17 @@ async function interrogerPulseScore(chemin) {
       quotaReset: metadonnees.quota_reset,
       date: new Date().toISOString()
     };
+
+    if (estQuotaMensuelEpuise(response.status, etat.pulseScore.message)) {
+      etat.quotaMensuelEpuise = true;
+      etat.quotaBloqueDepuis = etat.pulseScore.date;
+      etat.derniereErreur = 'Quota mensuel PulseScore épuisé : source bloquée jusqu’à réactivation du quota.';
+      try {
+        await persisterEtatRuntime();
+      } catch (erreurCache) {
+        console.error('Impossible de sauvegarder le blocage PulseScore :', erreurCache.message);
+      }
+    }
 
     return metadonnees;
   });
@@ -371,6 +461,18 @@ async function actualiserMatchs(force = false) {
     return chargementEnCours;
   }
 
+  await restaurationRuntime;
+
+  if (etat.quotaMensuelEpuise) {
+    const dateCache = Date.parse(etat.cacheMatchsMisAJour || '');
+    const cacheRecent = matchs.length > 0 && Number.isFinite(dateCache) &&
+      Date.now() - dateCache <= CACHE_MATCHS_TTL_MS;
+    etat.cacheMatchsPerime = !cacheRecent;
+    if (cacheRecent) return matchs;
+    etat.donneesVerifiees = false;
+    throw new Error('Quota mensuel PulseScore épuisé. Aucun cache de matchs assez récent : actualisation bloquée sans inventer de données.');
+  }
+
   if (
     !force &&
     matchs.length > 0 &&
@@ -402,14 +504,21 @@ async function actualiserMatchs(force = false) {
       etat.matchsAnalyses = matchs.length;
       etat.totalSource = resultat.totalSource;
       etat.dernierControle = new Date().toISOString();
+      etat.cacheMatchsMisAJour = etat.dernierControle;
+      etat.cacheMatchsPerime = false;
       etat.derniereErreur = matchs.length > 0
         ? null
         : 'Aucun match virtuel exploitable reçu : données non validées.';
 
       dernierChargement = Date.now();
+      try {
+        await persisterEtatRuntime();
+      } catch (erreurCache) {
+        console.error('Impossible de sauvegarder le cache des matchs :', erreurCache.message);
+      }
 
       console.log(
-        'FIFA PRONO V3 : ' +
+        'FIFA PRONO V4.2.0 : ' +
         matchs.length +
         ' matchs virtuels récupérés.'
       );
@@ -495,9 +604,11 @@ app.get('/health', (req, res) => {
 // DIAGNOSTIC DE DISPONIBILITE
 // =====================================
 
-app.get('/api/diagnostic', (req, res) => {
+app.get('/api/diagnostic', async (req, res) => {
+  await restaurationRuntime;
   const diagnostic = evaluerDiagnostic({
     sourceConfiguree: Boolean(process.env.PULSESCORE_API_KEY),
+    sourceBloquee: etat.quotaMensuelEpuise,
     baseConfiguree: Boolean(process.env.DATABASE_URL),
     donneesVerifiees: etat.donneesVerifiees,
     totalMatchs: matchs.length
@@ -511,6 +622,10 @@ app.get('/api/diagnostic', (req, res) => {
     version: etat.version,
     date: new Date().toISOString(),
     pulseScore: { ...etat.pulseScore },
+    quota_mensuel_epuise: etat.quotaMensuelEpuise,
+    quota_bloque_depuis: etat.quotaBloqueDepuis,
+    cache_matchs_perime: etat.cacheMatchsPerime,
+    cache_matchs_mis_a_jour: etat.cacheMatchsMisAJour,
     derniere_erreur_source: etat.derniereErreur,
     ...diagnostic
   });
@@ -520,7 +635,8 @@ app.get('/api/diagnostic', (req, res) => {
 // STATUT
 // =====================================
 
-app.get('/api/statut', (req, res) => {
+app.get('/api/statut', async (req, res) => {
+  await restaurationRuntime;
   res.json({
     succes: true,
     projet: etat.nom,
@@ -530,6 +646,10 @@ app.get('/api/statut', (req, res) => {
     source_configuree: Boolean(
       process.env.PULSESCORE_API_KEY
     ),
+    quota_mensuel_epuise: etat.quotaMensuelEpuise,
+    quota_bloque_depuis: etat.quotaBloqueDepuis,
+    cache_matchs_perime: etat.cacheMatchsPerime,
+    cache_matchs_mis_a_jour: etat.cacheMatchsMisAJour,
 
     donnees_verifiees: etat.donneesVerifiees,
     total_matchs: matchs.length,
@@ -585,7 +705,11 @@ app.get('/api/matchs', async (req, res) => {
     res.json({
       succes: true,
       version: etat.version,
-      source: etat.source,
+      source: etat.quotaMensuelEpuise ? 'Neon PostgreSQL (cache de secours)' : etat.source,
+      cache_secours: etat.quotaMensuelEpuise && !etat.cacheMatchsPerime,
+      cache_perime: etat.cacheMatchsPerime,
+      cache_mis_a_jour: etat.cacheMatchsMisAJour,
+      quota_mensuel_epuise: etat.quotaMensuelEpuise,
       total: liste.length,
       total_virtuels: matchs.length,
       matchs: liste,
@@ -595,8 +719,11 @@ app.get('/api/matchs', async (req, res) => {
   } catch (error) {
     res.status(503).json({
       succes: false,
-      total: matchs.length,
-      matchs,
+      total: etat.cacheMatchsPerime ? 0 : matchs.length,
+      matchs: etat.cacheMatchsPerime ? [] : matchs,
+      cache_archive_disponible: matchs.length > 0,
+      cache_perime: etat.cacheMatchsPerime,
+      quota_mensuel_epuise: etat.quotaMensuelEpuise,
       erreur: error.message
     });
   }
@@ -697,17 +824,27 @@ app.get('/api/actualiser', async (req, res) => {
 
     res.json({
       succes: true,
-      message: 'Matchs actualisés.',
-      total: matchs.length,
-      matchs
+      message: etat.quotaMensuelEpuise
+        ? 'Cache Neon récent chargé. Aucun nouvel appel PulseScore n’a été effectué.'
+        : 'Matchs actualisés depuis PulseScore.',
+      source: etat.quotaMensuelEpuise ? 'Neon PostgreSQL (cache de secours)' : 'PulseScore',
+      cache_secours: etat.quotaMensuelEpuise && !etat.cacheMatchsPerime,
+      cache_perime: etat.cacheMatchsPerime,
+      cache_mis_a_jour: etat.cacheMatchsMisAJour,
+      quota_mensuel_epuise: etat.quotaMensuelEpuise,
+      total: etat.cacheMatchsPerime ? 0 : matchs.length,
+      matchs: etat.cacheMatchsPerime ? [] : matchs
     });
 
   } catch (error) {
     res.status(503).json({
       succes: false,
       erreur: error.message,
-      total: matchs.length,
-      matchs
+      total: etat.cacheMatchsPerime ? 0 : matchs.length,
+      matchs: etat.cacheMatchsPerime ? [] : matchs,
+      cache_archive_disponible: matchs.length > 0,
+      cache_perime: etat.cacheMatchsPerime,
+      quota_mensuel_epuise: etat.quotaMensuelEpuise
     });
   }
 });
@@ -1747,9 +1884,13 @@ app.use((req, res) => {
 // DEMARRAGE DU SERVEUR
 // =====================================
 
+restaurationRuntime = restaurerEtatRuntime().catch(error => {
+  console.error('Restauration du cache runtime Neon impossible :', error.message);
+});
+
 app.listen(PORT, '0.0.0.0', () => {
   console.log(
-    'FIFA PRONO V3 démarré sur le port ' + PORT
+    'FIFA PRONO V4.2.0 démarré sur le port ' + PORT
   );
 
   if (!process.env.PULSESCORE_API_KEY) {

@@ -564,7 +564,23 @@ app.get('/api/diagnostic-formats', async (req, res) => {
   }
 });
 app.get('/api/etat-cache-fifa23', async (req, res) => {
+  if (!poolNeon) {
+    return res.status(503).json({
+      succes: false,
+      cache: 'INDISPONIBLE',
+      erreur: 'La variable DATABASE_URL est absente.'
+    });
+  }
+
   try {
+    await poolNeon.query(`
+      CREATE TABLE IF NOT EXISTS fifa23_cache (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        donnees JSONB NOT NULL,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `);
+
     const resultat = await poolNeon.query(
       `SELECT
          donnees->>'total_equipes' AS total_equipes,

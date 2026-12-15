@@ -1558,6 +1558,8 @@ app.get('/api/analyse-fifa23', async (req, res) => {
         ? donnees.age_cache_ms
         : null,
       avertissement_cache: donnees.avertissement_cache || null,
+      stockage_cache_disponible: donnees.stockage_cache_disponible !== false,
+      avertissement_stockage_cache: donnees.avertissement_stockage_cache || null,
       archive_complete: donnees.archive_complete,
       pages_parcourues: donnees.pages_parcourues,
       pages_annoncees: donnees.pages_annoncees,

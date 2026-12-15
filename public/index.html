@@ -5,7 +5,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#101827">
-  <title>FIFA PRONO V3.0.7</title>
+  <title>FIFA PRONO V3.0.8</title>
 
   <style>
     :root {
@@ -388,7 +388,7 @@
 </main>
 
 <footer>
-  FIFA PRONO · Version <span id="version">2.0.0</span>
+  FIFA PRONO · Version <span id="version">3.0.8</span>
   · Aucun pari n'est garanti.
 </footer>
 
@@ -642,9 +642,11 @@
   // =====================================
 
   let equipesFifaChargees = false;
+  let equipesFifaEnChargement = false;
 
   async function chargerEquipesFifa() {
-    if (equipesFifaChargees) return;
+    if (equipesFifaChargees || equipesFifaEnChargement) return;
+    equipesFifaEnChargement = true;
 
     const message = document.getElementById('message-analyse-fifa');
     const select1 = document.getElementById('equipe-fifa-1');
@@ -723,6 +725,8 @@
       message.textContent =
         'Impossible de charger les équipes. Réessaie plus tard.';
       console.error(error);
+    } finally {
+      equipesFifaEnChargement = false;
     }
   }
 
@@ -886,8 +890,7 @@ async function initialiser() {
   await Promise.all([
     chargerDonnees(),
     chargerStatut(),
-    chargerPronostics(),
-    chargerEquipesFifa()
+    chargerPronostics()
   ]);
 
 }

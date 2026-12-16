@@ -55,7 +55,7 @@ const DELAI_API_MS = 5000;
 
 const etat = {
   nom: 'FIFA PRONO',
-  version: '4.5.3',
+  version: '4.5.4',
   source: process.env.ODDSRELAY_API_KEY ? 'OddsRelay / 1xBet' : 'PulseScore',
   quotaMensuelEpuise: false,
   quotaBloqueDepuis: null,
@@ -443,7 +443,7 @@ async function actualiserMatchs(force = false) {
       }
 
       console.log(
-        'FIFA PRONO V4.5.3 : ' +
+        'FIFA PRONO V4.5.4 : ' +
         matchs.length +
         ' matchs virtuels récupérés.'
       );
@@ -1859,7 +1859,7 @@ restaurationRuntime = restaurerEtatRuntime().catch(error => {
 
 app.listen(PORT, '0.0.0.0', () => {
   console.log(
-    'FIFA PRONO V4.5.3 démarré sur le port ' + PORT
+    'FIFA PRONO V4.5.4 démarré sur le port ' + PORT
   );
 
   if (!process.env.PULSESCORE_API_KEY) {

@@ -82,7 +82,7 @@ async function main() {
       };
     }
     if (String(url).includes('/v2/events?')) {
-      assert.match(String(url), /sport=esports/);
+      assert.match(String(url), /sports=esports/);
       return {
         ok: true,
         json: async () => ({

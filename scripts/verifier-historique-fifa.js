@@ -8,9 +8,10 @@ const stats=h.calculerStatistiques([{domicile:'Arsenal (Kolesya)',exterieur:'Che
 const a=stats.find(x=>x.equipe==='Arsenal (Kolesya)'),b=stats.find(x=>x.equipe==='Chelsea (Stasyan)');assert.equal(a.matchs,3);assert.equal(a.victoires,2);assert.equal(b.matchs,2);assert.equal(b.nuls,1);
 const analyse=h.construireAnalyse(a,b);assert.equal(analyse.succes,true);assert.equal(analyse.source,'Neon PostgreSQL / résultats enregistrés');assert.ok(analyse.avertissement.includes('ne garantissent'));assert.equal(h.normaliserNom(' Équipe  A '),'equipe a');
 const html=fs.readFileSync(require.resolve('../public/index.html'),'utf8');
-const scripts=[...html.matchAll(/<script>([\\s\\S]*?)<\\/script>/g)];
-assert.equal(scripts.length,1,'une seule balise script applicative attendue');
-new vm.Script(scripts[0][1]);
+const scriptStart=html.indexOf('<script>');
+const scriptEnd=html.indexOf('</script>',scriptStart);
+assert.ok(scriptStart >= 0 && scriptEnd > scriptStart,'script applicatif trouvé');
+new vm.Script(html.slice(scriptStart + 8, scriptEnd));
 assert.match(html,/id="fifa-save-result"/);
 assert.match(html,/id="fifa-admin-token"/);
-process.stdout.write('Archive FIFA : validation, agrégation, analyse et interface vérifiées.\\n');
+process.stdout.write('Archive FIFA : validation, agrégation, analyse et interface vérifiées.\n');

@@ -142,7 +142,7 @@ async function main() {
     return {
       ok: true,
       json: async () => ({
-        meta: { next_cursor: null },
+        meta: { next_cursor: 'page-suivante-non-devisée' },
         data: [{
           id: 'or_evt_fifa_25',
           sport_key: 'esports_fc_25',
@@ -168,7 +168,7 @@ async function main() {
     };
   };
   const live = await recupererMatchsFifa1xBet('test-key', fetchRaw, {
-    now: '2026-12-16T06:00:00Z', autoriserAppelsPayants: true, regions: ['global']
+    now: '2026-12-16T06:00:00Z', autoriserAppelsPayants: true, regions: ['global'], maxPages: 3
   });
   assert.equal(live.etat, 'MATCHS_FIFA_1XBET_TROUVES');
   assert.equal(live.matchs.length, 1);

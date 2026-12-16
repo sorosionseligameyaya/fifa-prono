@@ -56,7 +56,7 @@ const DELAI_API_MS = 5000;
 const etat = {
   nom: 'FIFA PRONO',
   version: '4.5.0',
-  source: 'OddsRelay / 1xBet',
+  source: process.env.ODDSRELAY_API_KEY ? 'OddsRelay / 1xBet' : 'PulseScore',
   quotaMensuelEpuise: false,
   quotaBloqueDepuis: null,
   cacheMatchsMisAJour: null,
@@ -612,6 +612,7 @@ app.get('/api/statut', async (req, res) => {
     source_configuree: Boolean(process.env.ODDSRELAY_API_KEY || process.env.PULSESCORE_API_KEY),
     oddsrelay_configuree: Boolean(process.env.ODDSRELAY_API_KEY),
     source_active: etat.source,
+    oddsrelay: etat.oddsRelay || null,
     quota_mensuel_epuise: etat.quotaMensuelEpuise,
     quota_bloque_depuis: etat.quotaBloqueDepuis,
     cache_matchs_perime: etat.cacheMatchsPerime,

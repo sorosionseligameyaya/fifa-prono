@@ -3,6 +3,8 @@ const express = require('express');
 const cors = require('cors');
 const path = require('path');
 const { Pool } = require('pg');
+const crypto = require('node:crypto');
+const historiqueFifa = require('./lib/historique-fifa');
 const cacheStatistiquesValide = require('./lib/validation-statistiques');
 const evaluerQualiteDonnees = require('./lib/evaluer-qualite-donnees');
 const { normaliserNomEquipe, chercherEquipe } = require('./lib/recherche-equipe');
@@ -1902,6 +1904,101 @@ app.get('/api/analyse-match/:id', async (req, res) => {
       erreur: error.message
     });
   }
+});
+
+// =====================================
+// ARCHIVE DES RESULTATS FIFA PRONO
+// =====================================
+let tableHistoriqueFifaPrete = null;
+async function assurerTableHistoriqueFifa() {
+  if (!poolNeon) throw new Error('Neon PostgreSQL n’est pas configuré.');
+  if (!tableHistoriqueFifaPrete) {
+    tableHistoriqueFifaPrete = poolNeon.query(`
+      CREATE TABLE IF NOT EXISTS fifa_resultats_historiques (
+        event_id TEXT PRIMARY KEY, domicile TEXT NOT NULL, exterieur TEXT NOT NULL,
+        championnat TEXT NOT NULL, categorie TEXT NOT NULL, format TEXT,
+        score_domicile INTEGER NOT NULL CHECK (score_domicile BETWEEN 0 AND 99),
+        score_exterieur INTEGER NOT NULL CHECK (score_exterieur BETWEEN 0 AND 99),
+        date_match TIMESTAMPTZ NOT NULL,
+        statut TEXT NOT NULL DEFAULT 'TERMINE' CHECK (statut = 'TERMINE'),
+        source_saisie TEXT NOT NULL DEFAULT 'MANUELLE',
+        cree_le TIMESTAMPTZ NOT NULL DEFAULT NOW(), modifie_le TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS fifa_resultats_equipes_idx
+        ON fifa_resultats_historiques (categorie, championnat, date_match DESC);
+    `).catch(error => { tableHistoriqueFifaPrete = null; throw error; });
+  }
+  await tableHistoriqueFifaPrete;
+}
+function verifierJetonResultats(req) {
+  const attendu = process.env.FIFA_RESULTATS_TOKEN;
+  if (!attendu) return { ok: false, statut: 503, erreur: 'Saisie protégée non activée : configure FIFA_RESULTATS_TOKEN dans Render.' };
+  const fourni = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+  const a = Buffer.from(fourni), b = Buffer.from(attendu);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return { ok: false, statut: 401, erreur: 'Code administrateur incorrect.' };
+  return { ok: true };
+}
+app.get('/api/historique-fifa', async (req, res) => {
+  try {
+    await assurerTableHistoriqueFifa();
+    const [total, derniers] = await Promise.all([
+      poolNeon.query('SELECT COUNT(*)::int AS total FROM fifa_resultats_historiques'),
+      poolNeon.query(`SELECT event_id, domicile, exterieur, championnat, categorie, format,
+        score_domicile, score_exterieur, date_match, source_saisie
+        FROM fifa_resultats_historiques ORDER BY date_match DESC LIMIT 100`)
+    ]);
+    res.json({ succes: true, total: total.rows[0].total, resultats: derniers.rows });
+  } catch (error) { res.status(503).json({ succes: false, erreur: error.message }); }
+});
+app.post('/api/historique-fifa/resultats', async (req, res) => {
+  const auth = verifierJetonResultats(req);
+  if (!auth.ok) return res.status(auth.statut).json({ succes: false, erreur: auth.erreur });
+  const validation = historiqueFifa.validerResultat(req.body);
+  if (!validation.valide) return res.status(400).json({ succes: false, erreur: validation.erreur });
+  try {
+    await assurerTableHistoriqueFifa();
+    const r = validation.resultat;
+    const saved = await poolNeon.query(`
+      INSERT INTO fifa_resultats_historiques
+        (event_id, domicile, exterieur, championnat, categorie, format, score_domicile, score_exterieur, date_match, statut, source_saisie)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'TERMINE','MANUELLE')
+      ON CONFLICT (event_id) DO UPDATE SET
+        domicile=EXCLUDED.domicile, exterieur=EXCLUDED.exterieur,
+        championnat=EXCLUDED.championnat, categorie=EXCLUDED.categorie,
+        format=EXCLUDED.format, score_domicile=EXCLUDED.score_domicile,
+        score_exterieur=EXCLUDED.score_exterieur, date_match=EXCLUDED.date_match, modifie_le=NOW()
+      RETURNING event_id, domicile, exterieur, score_domicile, score_exterieur, date_match
+    `, [r.event_id,r.domicile,r.exterieur,r.championnat,r.categorie,r.format,r.score_domicile,r.score_exterieur,r.date]);
+    res.status(201).json({ succes: true, resultat: saved.rows[0], source: 'SAISIE_MANUELLE',
+      message: 'Résultat enregistré. Il sera utilisé dans les statistiques avec son statut de saisie manuelle.' });
+  } catch (error) { res.status(503).json({ succes: false, erreur: error.message }); }
+});
+app.get('/api/analyse-historique-fifa', async (req, res) => {
+  try {
+    const equipe1 = String(req.query.equipe1 || '').trim();
+    const equipe2 = String(req.query.equipe2 || '').trim();
+    const categorie = String(req.query.categorie || '').trim();
+    const championnat = String(req.query.championnat || '').trim();
+    if (!equipe1 || !equipe2 || historiqueFifa.normaliserNom(equipe1) === historiqueFifa.normaliserNom(equipe2))
+      return res.status(400).json({ succes: false, erreur: 'Deux équipes différentes sont obligatoires.' });
+    await assurerTableHistoriqueFifa();
+    const q = await poolNeon.query(`
+      SELECT event_id, domicile, exterieur, championnat, categorie, format,
+        score_domicile, score_exterieur, date_match, statut
+      FROM fifa_resultats_historiques
+      WHERE ($1 = '' OR categorie = $1) AND ($2 = '' OR championnat = $2)
+      ORDER BY date_match DESC
+    `, [categorie, championnat]);
+    const stats = historiqueFifa.calculerStatistiques(q.rows);
+    const trouver = nom => stats.find(e => historiqueFifa.normaliserNom(e.equipe) === historiqueFifa.normaliserNom(nom));
+    const a = trouver(equipe1), b = trouver(equipe2);
+    if (!a || !b) return res.status(404).json({
+      succes: false, code: 'HISTORIQUE_INSUFFISANT',
+      erreur: 'Pas encore assez de résultats enregistrés pour ces deux équipes dans cette catégorie/compétition.',
+      equipes_disponibles: stats.map(e => ({ equipe: e.equipe, matchs: e.matchs }))
+    });
+    res.json(historiqueFifa.construireAnalyse(a, b, { categorie: categorie || null, championnat: championnat || null, resultats_utilises: q.rows.length }));
+  } catch (error) { res.status(503).json({ succes: false, erreur: error.message }); }
 });
 
 // =====================================

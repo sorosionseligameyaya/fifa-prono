@@ -183,6 +183,20 @@ async function main() {
   assert.equal(appelsRaw.every(u => u.searchParams.get('bookmakers') === '1xbet'), true);
   assert.equal(appelsRaw.every(u => u.searchParams.get('sports') === 'esports'), true);
 
+  let appelsPayantsBudgetInsuffisant = 0;
+  const budgetInsuffisant = await recupererMatchsFifa1xBet('test-key', async (url) => {
+    const adresse = new URL(String(url));
+    if (adresse.searchParams.get('quote') === 'true') {
+      return { ok: true, json: async () => ({ cost: adresse.searchParams.get('region') === 'ci' ? 4 : 5, remaining: 6 }) };
+    }
+    appelsPayantsBudgetInsuffisant += 1;
+    throw new Error('Un appel payant ne devait pas être effectué');
+  }, { now: '2026-12-16T06:00:00Z', autoriserAppelsPayants: true });
+  assert.equal(budgetInsuffisant.etat, 'JETONS_INSUFFISANTS');
+  assert.equal(budgetInsuffisant.coutEstimeTotal, 9);
+  assert.equal(budgetInsuffisant.appelsPayants, 0);
+  assert.equal(appelsPayantsBudgetInsuffisant, 0);
+
   let appelsDevisSeulement = 0;
   const devisSeul = await recupererMatchsFifa1xBet('test-key', async (url) => {
     appelsDevisSeulement += 1;
@@ -203,7 +217,7 @@ async function main() {
   });
   assert.equal(sansSolde.etat, 'JETONS_INSUFFISANTS');
   assert.equal(sansSolde.appelsPayants, 0);
-  assert.equal(appelsSansSolde, 1);
+  assert.equal(appelsSansSolde, 2);
 
   process.stdout.write('Vérifications OddsRelay : toutes les assertions sont réussies.\\n');
 }

@@ -111,7 +111,7 @@ async function main() {
   assert.equal(diagnostic.configure, true);
   assert.equal(diagnostic.candidatsFifa.length, 1);
   assert.equal(diagnostic.candidatsFifa[0].bookmaker_verifie, false);
-  assert.equal(diagnostic.sportsEsport, 3);
+  assert.equal(diagnostic.sportsEsport, 4);
   assert.equal(diagnostic.catalogueSportsComplet, true);
   assert.equal(diagnostic.regionsInspectees.includes('ci'), true);
   assert.equal(diagnostic.regionsInspectees.includes('global'), true);

@@ -55,7 +55,7 @@ const DELAI_API_MS = 5000;
 
 const etat = {
   nom: 'FIFA PRONO',
-  version: '4.5.4',
+  version: '4.5.5',
   source: process.env.ODDSRELAY_API_KEY ? 'OddsRelay / 1xBet' : 'PulseScore',
   quotaMensuelEpuise: false,
   quotaBloqueDepuis: null,
@@ -371,7 +371,11 @@ async function actualiserMatchs(force = false) {
           pages: resultat.pages,
           appelsPayants: resultat.appelsPayants,
           coutTotal: resultat.coutTotal,
+          coutEstimeTotal: resultat.coutEstimeTotal,
+          devisRegions: resultat.devisRegions || [],
+          regionsVerifiees: resultat.regionsVerifiees || [],
           soldeRestant: resultat.soldeRestant,
+          message: resultat.message,
           paginationInachevee: resultat.paginationInachevee
         };
         dernierChargement = Date.now();

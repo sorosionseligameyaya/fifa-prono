@@ -301,7 +301,7 @@
     <div id="categories"></div>
 
     <div class="notice" id="etat-source">
-      Vérification de la connexion PulseScore...
+      Vérification de la source OddsRelay / 1xBet...
     </div>
 
   </section>
@@ -387,7 +387,7 @@
 </main>
 
 <footer>
-  FIFA PRONO · Version <span id="version">4.3.0</span>
+  FIFA PRONO · Version <span id="version">4.5.0</span>
   · Aucun pari n'est garanti.
 </footer>
 
@@ -593,9 +593,13 @@
       afficherCategories();
       afficherMatchs();
 
-      document.getElementById('etat-source').textContent = data.cache_secours
-        ? 'MODE SECOURS : cache Neon récent · ' + tousLesMatchs.length + ' matchs. Quota PulseScore épuisé.'
-        : 'Source : PulseScore | ' + tousLesMatchs.length + ' matchs virtuels récupérés.';
+      document.getElementById('etat-source').textContent = data.source === 'OddsRelay / 1xBet'
+        ? (tousLesMatchs.length
+          ? 'Source : OddsRelay / 1xBet · ' + tousLesMatchs.length + ' matchs avec cotes 1xBet vérifiées.'
+          : 'Aucun match FIFA / EA FC avec cotes 1xBet vérifiées pour le moment.')
+        : (data.cache_secours
+          ? 'MODE SECOURS : cache Neon récent · ' + tousLesMatchs.length + ' matchs. Quota PulseScore épuisé.'
+          : 'Source : PulseScore | ' + tousLesMatchs.length + ' matchs virtuels récupérés.');
 
     } catch (error) {
 
@@ -636,7 +640,11 @@
       const zoneEtat = document.getElementById('etat-source');
       const pulse = data.pulseScore || {};
 
-      if (data.quota_mensuel_epuise) {
+      if (data.oddsrelay_configuree) {
+        zoneEtat.textContent = data.total_matchs > 0
+          ? 'Source active : OddsRelay / 1xBet · ' + data.total_matchs + ' matchs confirmés.'
+          : (data.derniere_erreur || 'OddsRelay / 1xBet configuré · En attente de matchs FIFA confirmés.');
+      } else if (data.quota_mensuel_epuise) {
         zoneEtat.textContent = 'QUOTA MENSUEL PULSESCORE ÉPUISÉ. Les appels sont bloqués pour protéger le quota. ' +
           (data.cache_matchs_perime ? 'Aucun cache de matchs assez récent pour pronostiquer.' : 'Le cache Neon récent peut être consulté avec avertissement.');
       } else if (pulse.dernierStatutHttp === 429) {
@@ -658,9 +666,9 @@
       } else if (data.derniere_erreur) {
         zoneEtat.textContent = data.derniere_erreur;
       } else if (!data.source_configuree) {
-        zoneEtat.textContent = 'Clé API PulseScore non configurée.';
+        zoneEtat.textContent = 'Clé API OddsRelay / 1xBet non configurée.';
       } else {
-        zoneEtat.textContent = 'PulseScore configuré · En attente de données vérifiées.';
+        zoneEtat.textContent = 'Source configurée · En attente de données vérifiées.';
       }
 
     } catch (error) {

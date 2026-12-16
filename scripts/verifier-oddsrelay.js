@@ -5,7 +5,8 @@ const {
   extraireTableau,
   estSportEsport,
   evenementVersFifa,
-  diagnostiquerOddsRelay
+  diagnostiquerOddsRelay,
+  recupererMatchsFifa1xBet
 } = require('../lib/oddsrelay-fifa');
 
 async function main() {
@@ -103,10 +104,70 @@ async function main() {
   assert.equal(diagnostic.candidatsFifa.length, 1);
   assert.equal(diagnostic.candidatsFifa[0].bookmaker_verifie, false);
   assert.equal(diagnostic.sportsEsport, 2);
-  assert.equal(diagnostic.sportsTousInspectes, true);
+  assert.equal(diagnostic.catalogueSportsComplet, true);
   assert.equal(appels.length, 2);
   assert.equal(appels.every(a => a.options.headers.Authorization === 'Bearer test-key'), true);
   assert.equal(appels.some(a => a.url.includes('/v2/odds/')), false);
+
+  const appelsRaw = [];
+  const fetchRaw = async (url) => {
+    const adresse = new URL(String(url));
+    appelsRaw.push(adresse);
+    if (adresse.searchParams.get('quote') === 'true') {
+      return { ok: true, json: async () => ({ cost: 10, remaining: 100 }) };
+    }
+    return {
+      ok: true,
+      json: async () => ({
+        meta: { next_cursor: null },
+        data: [{
+          id: 'or_evt_fifa_25',
+          sport_key: 'esports_fc_25',
+          sport_title: 'Esports',
+          competition_key: 'esports_fc_25_3x3_conference_league',
+          commence_time: '2026-12-17T12:00:00Z',
+          home_team: 'Player A',
+          away_team: 'Player B',
+          bookmakers: [{
+            key: '1xbet',
+            title: '1xBet',
+            last_update: '2026-12-16T06:00:00Z',
+            markets: [{
+              key: 'h2h',
+              outcomes: [
+                { name: 'Player A', price: 1.8 },
+                { name: 'Player B', price: 2.0 }
+              ]
+            }]
+          }]
+        }]
+      })
+    };
+  };
+  const live = await recupererMatchsFifa1xBet('test-key', fetchRaw, {
+    now: '2026-12-16T06:00:00Z'
+  });
+  assert.equal(live.etat, 'MATCHS_FIFA_1XBET_TROUVES');
+  assert.equal(live.matchs.length, 1);
+  assert.equal(live.matchs[0].id, 'or_evt_fifa_25');
+  assert.equal(live.matchs[0].couverture_1xbet_verifiee, true);
+  assert.equal(live.matchs[0].categorie, 'FC 25');
+  assert.equal(live.matchs[0].format, '3x3');
+  assert.equal(live.matchs[0].cotes_1xbet[0].issues.length, 2);
+  assert.equal(live.appelsPayants, 1);
+  assert.equal(appelsRaw.length, 2);
+  assert.equal(appelsRaw.every(u => u.searchParams.get('region') === 'global'), true);
+  assert.equal(appelsRaw.every(u => u.searchParams.get('bookmakers') === '1xbet'), true);
+  assert.equal(appelsRaw.every(u => u.searchParams.get('sports') === 'esports'), true);
+
+  let appelsSansSolde = 0;
+  const sansSolde = await recupererMatchsFifa1xBet('test-key', async () => {
+    appelsSansSolde += 1;
+    return { ok: true, json: async () => ({ cost: 50, remaining: 5 }) };
+  });
+  assert.equal(sansSolde.etat, 'JETONS_INSUFFISANTS');
+  assert.equal(sansSolde.appelsPayants, 0);
+  assert.equal(appelsSansSolde, 1);
 
   process.stdout.write('Vérifications OddsRelay : toutes les assertions sont réussies.\\n');
 }

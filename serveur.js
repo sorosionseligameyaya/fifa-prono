@@ -12,7 +12,7 @@ const planifierPagination = require('./lib/planifier-pagination');
 const dedoublonnerEvenements = require('./lib/dedoublonner-evenements');
 const evaluerDiagnostic = require('./lib/evaluer-diagnostic');
 const estQuotaMensuelEpuise = require('./lib/quota-mensuel');
-const { diagnostiquerOddsRelay } = require('./lib/oddsrelay-fifa');
+const { diagnostiquerOddsRelay, recupererMatchsFifa1xBet } = require('./lib/oddsrelay-fifa');
 const { extraireChampionnat: extraireChampionnatFifa, extraireEquipes, identifierFifaEsport, estMatchFifaEsport, normaliserMatchFifa } = require('./lib/classifier-fifa-esport');
 
 const app = express();
@@ -55,8 +55,8 @@ const DELAI_API_MS = 5000;
 
 const etat = {
   nom: 'FIFA PRONO',
-  version: '4.4.0',
-  source: 'PulseScore',
+  version: '4.5.0',
+  source: process.env.ODDSRELAY_API_KEY ? 'OddsRelay / 1xBet' : 'PulseScore',
   quotaMensuelEpuise: false,
   quotaBloqueDepuis: null,
   cacheMatchsMisAJour: null,
@@ -349,6 +349,45 @@ async function actualiserMatchs(force = false) {
 
   await restaurationRuntime;
 
+  if (process.env.ODDSRELAY_API_KEY) {
+    const dureeCache = etat.source === 'OddsRelay / 1xBet' ? 5 * 60 * 1000 : CACHE_MS;
+    if (!force && dernierChargement > 0 && Date.now() - dernierChargement < dureeCache) return matchs;
+    chargementEnCours = (async () => {
+      try {
+        const resultat = await recupererMatchsFifa1xBet(process.env.ODDSRELAY_API_KEY);
+        matchs = resultat.matchs;
+        etat.source = 'OddsRelay / 1xBet';
+        etat.donneesVerifiees = matchs.length > 0;
+        etat.matchsAnalyses = matchs.length;
+        etat.totalSource = resultat.evenementsScannes || matchs.length;
+        etat.dernierControle = new Date().toISOString();
+        etat.cacheMatchsMisAJour = etat.dernierControle;
+        etat.cacheMatchsPerime = false;
+        etat.derniereErreur = resultat.etat === 'JETONS_INSUFFISANTS' || resultat.etat === 'DEVIS_INCOMPLET'
+          ? resultat.message
+          : (matchs.length ? null : resultat.message);
+        etat.oddsRelay = {
+          etat: resultat.etat,
+          pages: resultat.pages,
+          appelsPayants: resultat.appelsPayants,
+          coutTotal: resultat.coutTotal,
+          soldeRestant: resultat.soldeRestant,
+          paginationInachevee: resultat.paginationInachevee
+        };
+        dernierChargement = Date.now();
+        try { await persisterEtatRuntime(); }
+        catch (erreurCache) { console.error('Cache Neon OddsRelay impossible :', erreurCache.message); }
+        return matchs;
+      } catch (error) {
+        etat.derniereErreur = 'OddsRelay : ' + error.message;
+        etat.donneesVerifiees = false;
+        etat.cacheMatchsPerime = true;
+        throw error;
+      } finally { chargementEnCours = null; }
+    })();
+    return chargementEnCours;
+  }
+
   if (etat.quotaMensuelEpuise) {
     const dateCache = Date.parse(etat.cacheMatchsMisAJour || '');
     const cacheRecent = matchs.length > 0 && Number.isFinite(dateCache) &&
@@ -404,7 +443,7 @@ async function actualiserMatchs(force = false) {
       }
 
       console.log(
-        'FIFA PRONO V4.3.0 : ' +
+        'FIFA PRONO V4.5.0 : ' +
         matchs.length +
         ' matchs virtuels récupérés.'
       );
@@ -534,8 +573,8 @@ app.get('/health', (req, res) => {
 app.get('/api/diagnostic', async (req, res) => {
   await restaurationRuntime;
   const diagnostic = evaluerDiagnostic({
-    sourceConfiguree: Boolean(process.env.PULSESCORE_API_KEY),
-    sourceBloquee: etat.quotaMensuelEpuise,
+    sourceConfiguree: Boolean(process.env.ODDSRELAY_API_KEY || process.env.PULSESCORE_API_KEY),
+    sourceBloquee: etat.quotaMensuelEpuise && !process.env.ODDSRELAY_API_KEY,
     baseConfiguree: Boolean(process.env.DATABASE_URL),
     donneesVerifiees: etat.donneesVerifiees,
     totalMatchs: matchs.length
@@ -570,9 +609,10 @@ app.get('/api/statut', async (req, res) => {
     version: etat.version,
     source: etat.source,
 
-    source_configuree: Boolean(
-      process.env.PULSESCORE_API_KEY
-    ),
+    source_configuree: Boolean(process.env.ODDSRELAY_API_KEY || process.env.PULSESCORE_API_KEY),
+    oddsrelay_configuree: Boolean(process.env.ODDSRELAY_API_KEY),
+    source_active: etat.source,
+    oddsrelay: etat.oddsRelay || null,
     quota_mensuel_epuise: etat.quotaMensuelEpuise,
     quota_bloque_depuis: etat.quotaBloqueDepuis,
     cache_matchs_perime: etat.cacheMatchsPerime,
@@ -632,8 +672,10 @@ app.get('/api/matchs', async (req, res) => {
     res.json({
       succes: true,
       version: etat.version,
-      source: etat.quotaMensuelEpuise ? 'Neon PostgreSQL (cache de secours)' : etat.source,
-      cache_secours: etat.quotaMensuelEpuise && !etat.cacheMatchsPerime,
+      source: etat.source,
+      oddsrelay_configuree: Boolean(process.env.ODDSRELAY_API_KEY),
+      oddsrelay: etat.oddsRelay || null,
+      cache_secours: etat.quotaMensuelEpuise && !etat.cacheMatchsPerime && etat.source !== 'OddsRelay / 1xBet',
       cache_perime: etat.cacheMatchsPerime,
       cache_mis_a_jour: etat.cacheMatchsMisAJour,
       quota_mensuel_epuise: etat.quotaMensuelEpuise,
@@ -1817,7 +1859,7 @@ restaurationRuntime = restaurerEtatRuntime().catch(error => {
 
 app.listen(PORT, '0.0.0.0', () => {
   console.log(
-    'FIFA PRONO V4.3.0 démarré sur le port ' + PORT
+    'FIFA PRONO V4.5.0 démarré sur le port ' + PORT
   );
 
   if (!process.env.PULSESCORE_API_KEY) {

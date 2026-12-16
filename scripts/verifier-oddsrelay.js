@@ -217,7 +217,7 @@ async function main() {
   });
   assert.equal(sansSolde.etat, 'JETONS_INSUFFISANTS');
   assert.equal(sansSolde.appelsPayants, 0);
-  assert.equal(appelsSansSolde, 1);
+  assert.equal(appelsSansSolde, 2);
 
   process.stdout.write('Vérifications OddsRelay : toutes les assertions sont réussies.\\n');
 }

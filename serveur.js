@@ -350,9 +350,8 @@ async function actualiserMatchs(force = false) {
   await restaurationRuntime;
 
   if (process.env.ODDSRELAY_API_KEY) {
-    // Verrou financier permanent pour les actualisations automatiques :
-    // aucun appel brut payant ne part depuis /api/matchs, même si une variable
-    // Render est réglée par erreur. Le devis reste accessible séparément.
+    // Verrou financier : les actualisations automatiques ne déclenchent jamais
+    // d'appel OddsRelay payant. Seul le diagnostic de devis reste automatique.
     etat.source = 'OddsRelay / devis uniquement';
     etat.oddsRelay = {
       ...(etat.oddsRelay || {}),
@@ -362,43 +361,6 @@ async function actualiserMatchs(force = false) {
     };
     etat.derniereErreur = 'Aucune cote téléchargée : les appels payants OddsRelay sont bloqués dans les actualisations automatiques.';
     return matchs;
-
-    const dureeCache = etat.source === 'OddsRelay / 1xBet' ? 5 * 60 * 1000 : CACHE_MS;
-    if (!force && dernierChargement > 0 && Date.now() - dernierChargement < dureeCache) return matchs;
-    chargementEnCours = (async () => {
-      try {
-        const resultat = await recupererMatchsFifa1xBet(process.env.ODDSRELAY_API_KEY, fetch, { regions: ['ci', 'global'], autoriserAppelsPayants: true });
-        matchs = resultat.matchs;
-        etat.source = 'OddsRelay / 1xBet';
-        etat.donneesVerifiees = matchs.length > 0;
-        etat.matchsAnalyses = matchs.length;
-        etat.totalSource = resultat.evenementsScannes || matchs.length;
-        etat.dernierControle = new Date().toISOString();
-        etat.cacheMatchsMisAJour = etat.dernierControle;
-        etat.cacheMatchsPerime = false;
-        etat.derniereErreur = resultat.etat === 'JETONS_INSUFFISANTS' || resultat.etat === 'DEVIS_INCOMPLET'
-          ? resultat.message
-          : (matchs.length ? null : resultat.message);
-        etat.oddsRelay = {
-          etat: resultat.etat,
-          pages: resultat.pages,
-          appelsPayants: resultat.appelsPayants,
-          coutTotal: resultat.coutTotal,
-          soldeRestant: resultat.soldeRestant,
-          paginationInachevee: resultat.paginationInachevee
-        };
-        dernierChargement = Date.now();
-        try { await persisterEtatRuntime(); }
-        catch (erreurCache) { console.error('Cache Neon OddsRelay impossible :', erreurCache.message); }
-        return matchs;
-      } catch (error) {
-        etat.derniereErreur = 'OddsRelay : ' + error.message;
-        etat.donneesVerifiees = false;
-        etat.cacheMatchsPerime = true;
-        throw error;
-      } finally { chargementEnCours = null; }
-    })();
-    return chargementEnCours;
   }
 
   if (etat.quotaMensuelEpuise) {

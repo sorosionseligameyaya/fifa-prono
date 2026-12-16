@@ -13,6 +13,7 @@ const dedoublonnerEvenements = require('./lib/dedoublonner-evenements');
 const evaluerDiagnostic = require('./lib/evaluer-diagnostic');
 const estQuotaMensuelEpuise = require('./lib/quota-mensuel');
 const { diagnostiquerOddsRelay, recupererMatchsFifa1xBet } = require('./lib/oddsrelay-fifa');
+const normaliserCandidatsOddsRelay = require('./lib/normaliser-matchs-oddsrelay');
 const { extraireChampionnat: extraireChampionnatFifa, extraireEquipes, identifierFifaEsport, estMatchFifaEsport, normaliserMatchFifa } = require('./lib/classifier-fifa-esport');
 
 const app = express();
@@ -55,7 +56,7 @@ const DELAI_API_MS = 5000;
 
 const etat = {
   nom: 'FIFA PRONO',
-  version: '4.5.6',
+  version: '4.6.0',
   source: process.env.ODDSRELAY_API_KEY ? 'OddsRelay / 1xBet' : 'PulseScore',
   quotaMensuelEpuise: false,
   quotaBloqueDepuis: null,
@@ -350,17 +351,43 @@ async function actualiserMatchs(force = false) {
   await restaurationRuntime;
 
   if (process.env.ODDSRELAY_API_KEY) {
-    // Verrou financier : les actualisations automatiques ne déclenchent jamais
-    // d'appel OddsRelay payant. Seul le diagnostic de devis reste automatique.
-    etat.source = 'OddsRelay / devis uniquement';
-    etat.oddsRelay = {
-      ...(etat.oddsRelay || {}),
-      etat: 'DEVIS_EN_ATTENTE_VALIDATION',
-      appelsPayants: 0,
-      coutTotal: 0
-    };
-    etat.derniereErreur = 'Aucune cote téléchargée : les appels payants OddsRelay sont bloqués dans les actualisations automatiques.';
-    return matchs;
+    if (!force && matchs.length > 0 && Date.now() - dernierChargement < CACHE_MS) {
+      etat.source = 'OddsRelay / événements FIFA détectés (sans cotes)';
+      return matchs;
+    }
+    chargementEnCours = (async () => {
+      try {
+        const diagnostic = await obtenirDiagnosticOddsRelay();
+        matchs = normaliserCandidatsOddsRelay(diagnostic.candidatsFifa || []);
+        etat.source = 'OddsRelay / événements FIFA détectés (sans cotes)';
+        etat.donneesVerifiees = matchs.length > 0;
+        etat.matchsAnalyses = matchs.length;
+        etat.totalSource = Number(diagnostic.evenementsScannes) || 0;
+        etat.dernierControle = new Date().toISOString();
+        etat.cacheMatchsMisAJour = etat.dernierControle;
+        etat.cacheMatchsPerime = false;
+        etat.oddsRelay = {
+          etat: diagnostic.etat || 'DIAGNOSTIC_TERMINE',
+          appelsPayants: 0,
+          coutTotal: 0,
+          matchsDecouverts: matchs.length,
+          couvertureCotesVerifiee: false,
+          regionsInspectees: diagnostic.regionsInspectees || []
+        };
+        etat.derniereErreur = matchs.length ? null :
+          'Aucun événement FIFA / EA FC confirmé dans le catalogue consulté. Aucun appel payant effectué.';
+        dernierChargement = Date.now();
+        try { await persisterEtatRuntime(); }
+        catch (erreurCache) { console.error('Sauvegarde des événements FIFA impossible :', erreurCache.message); }
+        console.log('FIFA PRONO V4.6.0 : ' + matchs.length + ' événements FIFA détectés sans cotes payantes.');
+        return matchs;
+      } catch (error) {
+        etat.derniereErreur = error.message;
+        console.error('Découverte OddsRelay :', error.message);
+        throw error;
+      } finally { chargementEnCours = null; }
+    })();
+    return chargementEnCours;
   }
 
   if (etat.quotaMensuelEpuise) {
@@ -418,7 +445,7 @@ async function actualiserMatchs(force = false) {
       }
 
       console.log(
-        'FIFA PRONO V4.5.6 : ' +
+        'FIFA PRONO V4.6.0 : ' +
         matchs.length +
         ' matchs virtuels récupérés.'
       );
@@ -534,6 +561,24 @@ app.get('/api/diagnostic-oddsrelay-devis', async (req, res) => {
 let diagnosticOddsRelayEnCours = null;
 let dernierDiagnosticOddsRelay = null;
 let dernierDiagnosticOddsRelayAt = 0;
+
+async function obtenirDiagnosticOddsRelay() {
+  const dureeCache = 5 * 60 * 1000;
+  if (dernierDiagnosticOddsRelay && Date.now() - dernierDiagnosticOddsRelayAt < dureeCache) {
+    return dernierDiagnosticOddsRelay;
+  }
+  if (!diagnosticOddsRelayEnCours) {
+    diagnosticOddsRelayEnCours = diagnostiquerOddsRelay(process.env.ODDSRELAY_API_KEY)
+      .then(resultat => {
+        dernierDiagnosticOddsRelay = resultat;
+        dernierDiagnosticOddsRelayAt = Date.now();
+        return resultat;
+      })
+      .finally(() => { diagnosticOddsRelayEnCours = null; });
+  }
+  return diagnosticOddsRelayEnCours;
+}
+
 app.get('/api/diagnostic-oddsrelay', async (req, res) => {
   if (!process.env.ODDSRELAY_API_KEY) {
     return res.json({
@@ -545,21 +590,11 @@ app.get('/api/diagnostic-oddsrelay', async (req, res) => {
     });
   }
 
-  if (dernierDiagnosticOddsRelay && Date.now() - dernierDiagnosticOddsRelayAt < 60000) {
-    return res.json({ succes: true, source: 'OddsRelay', cache: true, ...dernierDiagnosticOddsRelay });
-  }
-  if (!diagnosticOddsRelayEnCours) {
-    diagnosticOddsRelayEnCours = diagnostiquerOddsRelay(process.env.ODDSRELAY_API_KEY)
-      .then(resultat => {
-        dernierDiagnosticOddsRelay = resultat;
-        dernierDiagnosticOddsRelayAt = Date.now();
-        return resultat;
-      })
-      .finally(() => { diagnosticOddsRelayEnCours = null; });
-  }
   try {
-    const resultat = await diagnosticOddsRelayEnCours;
-    return res.json({ succes: true, source: 'OddsRelay', cache: false, ...resultat });
+    const cache = Boolean(dernierDiagnosticOddsRelay &&
+      Date.now() - dernierDiagnosticOddsRelayAt < 5 * 60 * 1000);
+    const resultat = await obtenirDiagnosticOddsRelay();
+    return res.json({ succes: true, source: 'OddsRelay', cache, ...resultat });
   } catch (erreur) {
     console.error('Diagnostic OddsRelay :', erreur.message);
     return res.status(erreur.status || 502).json({
@@ -807,10 +842,14 @@ app.get('/api/actualiser', async (req, res) => {
 
     res.json({
       succes: true,
-      message: etat.quotaMensuelEpuise
-        ? 'Cache Neon récent chargé. Aucun nouvel appel PulseScore n’a été effectué.'
-        : 'Matchs actualisés depuis PulseScore.',
-      source: etat.quotaMensuelEpuise ? 'Neon PostgreSQL (cache de secours)' : 'PulseScore',
+      message: String(etat.source || '').startsWith('OddsRelay')
+        ? 'Événements FIFA détectés depuis le catalogue OddsRelay. Aucune cote payante téléchargée.'
+        : etat.quotaMensuelEpuise
+          ? 'Cache Neon récent chargé. Aucun nouvel appel PulseScore n’a été effectué.'
+          : 'Matchs actualisés depuis PulseScore.',
+      source: String(etat.source || '').startsWith('OddsRelay')
+        ? etat.source
+        : etat.quotaMensuelEpuise ? 'Neon PostgreSQL (cache de secours)' : 'PulseScore',
       cache_secours: etat.quotaMensuelEpuise && !etat.cacheMatchsPerime,
       cache_perime: etat.cacheMatchsPerime,
       cache_mis_a_jour: etat.cacheMatchsMisAJour,
@@ -1873,7 +1912,7 @@ restaurationRuntime = restaurerEtatRuntime().catch(error => {
 
 app.listen(PORT, '0.0.0.0', () => {
   console.log(
-    'FIFA PRONO V4.5.6 démarré sur le port ' + PORT
+    'FIFA PRONO V4.6.0 démarré sur le port ' + PORT
   );
 
   if (!process.env.PULSESCORE_API_KEY) {

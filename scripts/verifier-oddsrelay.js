@@ -68,7 +68,8 @@ async function main() {
   const appels = [];
   const fetchFaux = async (url, options) => {
     appels.push({ url: String(url), options });
-    if (String(url).includes('/v2/sports?')) {
+    const adresse = new URL(String(url));
+    if (adresse.pathname === '/v2/sports') {
       return {
         ok: true,
         json: async () => ({
@@ -81,18 +82,19 @@ async function main() {
         })
       };
     }
-    if (String(url).includes('/v2/events?')) {
+    if (adresse.pathname === '/v2/events') {
       assert.match(String(url), /sport=esports/);
+      assert.ok(['ci', 'global'].includes(adresse.searchParams.get('region')));
       return {
         ok: true,
         json: async () => ({
-          data: [{
+          data: adresse.searchParams.get('region') === 'ci' ? [{
             id: 'or_evt_123',
             sport_title: 'Esports',
             competition_key: 'esports_fc_25_3x3',
             home_team: 'Player A',
             away_team: 'Player B'
-          }],
+          }] : [],
           meta: { next_cursor: null }
         })
       };
@@ -105,7 +107,9 @@ async function main() {
   assert.equal(diagnostic.candidatsFifa[0].bookmaker_verifie, false);
   assert.equal(diagnostic.sportsEsport, 2);
   assert.equal(diagnostic.catalogueSportsComplet, true);
-  assert.equal(appels.length, 2);
+  assert.equal(diagnostic.regionsInspectees.includes('ci'), true);
+  assert.equal(diagnostic.regionsInspectees.includes('global'), true);
+  assert.equal(appels.length, 4);
   assert.equal(appels.every(a => a.options.headers.Authorization === 'Bearer test-key'), true);
   assert.equal(appels.some(a => a.url.includes('/v2/odds/')), false);
 

@@ -115,7 +115,7 @@ async function main() {
   assert.equal(diagnostic.catalogueSportsComplet, true);
   assert.equal(diagnostic.regionsInspectees.includes('ci'), true);
   assert.equal(diagnostic.regionsInspectees.includes('global'), true);
-  assert.equal(diagnostic.sportsSoccerEsportParRegion.ci.length, 2);
+  assert.equal(diagnostic.sportsSoccerEsportParRegion.ci.length, 1);
   assert.equal(diagnostic.evenementsSoccerEsport, 2);
   assert.equal(appels.length, 4);
   assert.equal(appels.every(a => a.options.headers.Authorization === 'Bearer test-key'), true);

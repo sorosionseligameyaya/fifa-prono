@@ -443,7 +443,7 @@ async function actualiserMatchs(force = false) {
       }
 
       console.log(
-        'FIFA PRONO V4.3.0 : ' +
+        'FIFA PRONO V4.5.0 : ' +
         matchs.length +
         ' matchs virtuels récupérés.'
       );
@@ -609,7 +609,7 @@ app.get('/api/statut', async (req, res) => {
     version: etat.version,
     source: etat.source,
 
-    source_configuree: Boolean(process.env.PULSESCORE_API_KEY),
+    source_configuree: Boolean(process.env.ODDSRELAY_API_KEY || process.env.PULSESCORE_API_KEY),
     oddsrelay_configuree: Boolean(process.env.ODDSRELAY_API_KEY),
     source_active: etat.source,
     quota_mensuel_epuise: etat.quotaMensuelEpuise,
@@ -674,7 +674,7 @@ app.get('/api/matchs', async (req, res) => {
       source: etat.source,
       oddsrelay_configuree: Boolean(process.env.ODDSRELAY_API_KEY),
       oddsrelay: etat.oddsRelay || null,
-      cache_secours: etat.quotaMensuelEpuise && !etat.cacheMatchsPerime,
+      cache_secours: etat.quotaMensuelEpuise && !etat.cacheMatchsPerime && etat.source !== 'OddsRelay / 1xBet',
       cache_perime: etat.cacheMatchsPerime,
       cache_mis_a_jour: etat.cacheMatchsMisAJour,
       quota_mensuel_epuise: etat.quotaMensuelEpuise,
@@ -1858,7 +1858,7 @@ restaurationRuntime = restaurerEtatRuntime().catch(error => {
 
 app.listen(PORT, '0.0.0.0', () => {
   console.log(
-    'FIFA PRONO V4.3.0 démarré sur le port ' + PORT
+    'FIFA PRONO V4.5.0 démarré sur le port ' + PORT
   );
 
   if (!process.env.PULSESCORE_API_KEY) {

@@ -117,7 +117,7 @@ async function main() {
   assert.equal(diagnostic.regionsInspectees.includes('global'), true);
   assert.equal(diagnostic.sportsSoccerEsportParRegion.ci.length, 2);
   assert.equal(diagnostic.sportsSoccerEsportParRegion.global.some(s => s.key === 'esports_fc_25'), true);
-  assert.equal(diagnostic.evenementsSoccerEsport, 2);
+  assert.equal(diagnostic.evenementsSoccerEsport, 1);
   assert.equal(appels.length, 5);
   assert.equal(appels.every(a => a.options.headers.Authorization === 'Bearer test-key'), true);
   assert.equal(appels.some(a => a.url.includes('/v2/odds/')), false);

@@ -1324,6 +1324,18 @@ app.get('/api/statistiques-fifa23', async (req, res) => {
       }
     }
 
+    // Si le quota PulseScore est épuisé, ne jamais tenter une nouvelle
+    // requête réseau. Utiliser le dernier cache valide avec un avertissement
+    // de fraîcheur, même s'il dépasse le TTL normal.
+    if (etat.quotaMensuelEpuise) {
+      if (servirCachePerime()) return;
+      return res.status(503).json({
+        succes: false,
+        erreur: 'Quota PulseScore épuisé et aucune archive statistique en cache. Analyse indisponible sans données fiables.',
+        code: 'QUOTA_EPUISE_SANS_CACHE'
+      });
+    }
+
     // Une seule actualisation de l'archive à la fois : les requêtes
     // concurrentes attendent puis relisent le cache au lieu de rappeler
     // PulseScore et de consommer inutilement le quota mensuel.
@@ -1662,7 +1674,7 @@ app.get('/api/analyse-fifa23', async (req, res) => {
     }
 
     const correspondancesA = chercherEquipe(donnees.statistiques, equipe1);
-    const correspondancesB = chercherEquipe(equipe2);
+    const correspondancesB = chercherEquipe(donnees.statistiques, equipe2);
 
     if (normaliserNomEquipe(equipe1) === normaliserNomEquipe(equipe2)) {
       return res.status(400).json({

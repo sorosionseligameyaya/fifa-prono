@@ -168,7 +168,7 @@ async function main() {
     };
   };
   const live = await recupererMatchsFifa1xBet('test-key', fetchRaw, {
-    now: '2026-12-16T06:00:00Z'
+    now: '2026-12-16T06:00:00Z', autoriserAppelsPayants: true, regions: ['global']
   });
   assert.equal(live.etat, 'MATCHS_FIFA_1XBET_TROUVES');
   assert.equal(live.matchs.length, 1);
@@ -182,6 +182,19 @@ async function main() {
   assert.equal(appelsRaw.every(u => u.searchParams.get('region') === 'global'), true);
   assert.equal(appelsRaw.every(u => u.searchParams.get('bookmakers') === '1xbet'), true);
   assert.equal(appelsRaw.every(u => u.searchParams.get('sports') === 'esports'), true);
+
+  let appelsDevisSeulement = 0;
+  const devisSeul = await recupererMatchsFifa1xBet('test-key', async (url) => {
+    appelsDevisSeulement += 1;
+    const adresse = new URL(String(url));
+    assert.equal(adresse.searchParams.get('quote'), 'true');
+    return { ok: true, json: async () => ({ cost: 3, remaining: 100 }) };
+  }, { now: '2026-12-16T06:00:00Z' });
+  assert.equal(devisSeul.etat, 'DEVIS_EN_ATTENTE_VALIDATION');
+  assert.equal(devisSeul.appelsPayants, 0);
+  assert.equal(devisSeul.devisRegions.length, 2);
+  assert.equal(devisSeul.coutEstimeTotal, 6);
+  assert.equal(appelsDevisSeulement, 2);
 
   let appelsSansSolde = 0;
   const sansSolde = await recupererMatchsFifa1xBet('test-key', async () => {

@@ -85,7 +85,7 @@ async function main() {
     }
     if (adresse.pathname === '/v2/events') {
       const sportKey = adresse.searchParams.get('sport');
-      assert.match(sportKey, /^soccer_/);
+      assert.ok(['soccer_esportsbattle_volta_2x3_mins', 'soccer_virtual', 'esports_fc_25'].includes(sportKey));
       assert.ok(['ci', 'global'].includes(adresse.searchParams.get('region')));
       const matchFifa = adresse.searchParams.get('region') === 'ci' &&
         sportKey === 'soccer_esportsbattle_volta_2x3_mins';
@@ -115,9 +115,10 @@ async function main() {
   assert.equal(diagnostic.catalogueSportsComplet, true);
   assert.equal(diagnostic.regionsInspectees.includes('ci'), true);
   assert.equal(diagnostic.regionsInspectees.includes('global'), true);
-  assert.equal(diagnostic.sportsSoccerEsportParRegion.ci.length, 1);
+  assert.equal(diagnostic.sportsSoccerEsportParRegion.ci.length, 2);
+  assert.equal(diagnostic.sportsSoccerEsportParRegion.global.some(s => s.key === 'esports_fc_25'), true);
   assert.equal(diagnostic.evenementsSoccerEsport, 2);
-  assert.equal(appels.length, 4);
+  assert.equal(appels.length, 5);
   assert.equal(appels.every(a => a.options.headers.Authorization === 'Bearer test-key'), true);
   assert.equal(appels.some(a => a.url.includes('/v2/odds/')), false);
   const appelsRaw = [];

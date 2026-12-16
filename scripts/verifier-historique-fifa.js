@@ -1,8 +1,16 @@
 'use strict';
-const assert=require('node:assert/strict');const h=require('../lib/historique-fifa');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const vm=require('node:vm');const h=require('../lib/historique-fifa');
 const v=h.validerResultat({event_id:'or_evt_test_1',domicile:'Arsenal (Kolesya)',exterieur:'Chelsea (Stasyan)',score_domicile:3,score_exterieur:2,championnat:'Volta Premier League',categorie:'VOLTA',date:'2026-12-16T16:00:00Z'});
 assert.equal(v.valide,true);assert.equal(h.validerResultat({...v.resultat,score_domicile:-1}).valide,false);assert.equal(h.validerResultat({...v.resultat,score_domicile:1.5}).valide,false);assert.equal(h.validerResultat({...v.resultat,categorie:'basketball'}).valide,false);assert.equal(h.validerResultat({...v.resultat,exterieur:'arsenal (kolesya)'}).valide,false);
 const stats=h.calculerStatistiques([{domicile:'Arsenal (Kolesya)',exterieur:'Chelsea (Stasyan)',score_domicile:3,score_exterieur:2,statut:'TERMINE'},{domicile:'Chelsea (Stasyan)',exterieur:'Arsenal (Kolesya)',score_domicile:1,score_exterieur:1,statut:'TERMINE'},{domicile:'Arsenal (Kolesya)',exterieur:'Liverpool (Senya)',score_domicile:2,score_exterieur:0,statut:'TERMINE'}]);
 const a=stats.find(x=>x.equipe==='Arsenal (Kolesya)'),b=stats.find(x=>x.equipe==='Chelsea (Stasyan)');assert.equal(a.matchs,3);assert.equal(a.victoires,2);assert.equal(b.matchs,2);assert.equal(b.nuls,1);
 const analyse=h.construireAnalyse(a,b);assert.equal(analyse.succes,true);assert.equal(analyse.source,'Neon PostgreSQL / résultats enregistrés');assert.ok(analyse.avertissement.includes('ne garantissent'));assert.equal(h.normaliserNom(' Équipe  A '),'equipe a');
-process.stdout.write('Archive FIFA : validation, agrégation et analyse — 12 assertions réussies.\n');
+const html=fs.readFileSync(require.resolve('../public/index.html'),'utf8');
+const scripts=[...html.matchAll(/<script>([\\s\\S]*?)<\\/script>/g)];
+assert.equal(scripts.length,1,'une seule balise script applicative attendue');
+new vm.Script(scripts[0][1]);
+assert.match(html,/id="fifa-save-result"/);
+assert.match(html,/id="fifa-admin-token"/);
+process.stdout.write('Archive FIFA : validation, agrégation, analyse et interface vérifiées.\\n');

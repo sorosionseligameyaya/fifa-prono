@@ -1,6 +1,6 @@
 {
   "name": "fifa-prono",
-  "version": "4.4.1",
+  "version": "4.4.2",
   "description": "Analyseur intelligent de football virtuel 1xBet",
   "main": "serveur.js",
   "scripts": {

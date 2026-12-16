@@ -456,7 +456,7 @@ async function actualiserMatchs(force = false) {
       }
 
       console.log(
-        'FIFA PRONO V4.5.4 : ' +
+        'FIFA PRONO V4.5.5 : ' +
         matchs.length +
         ' matchs virtuels récupérés.'
       );
@@ -1911,7 +1911,7 @@ restaurationRuntime = restaurerEtatRuntime().catch(error => {
 
 app.listen(PORT, '0.0.0.0', () => {
   console.log(
-    'FIFA PRONO V4.5.4 démarré sur le port ' + PORT
+    'FIFA PRONO V4.5.5 démarré sur le port ' + PORT
   );
 
   if (!process.env.PULSESCORE_API_KEY) {

@@ -151,6 +151,8 @@ async function main() {
   assert.equal(live.matchs.length, 1);
   assert.equal(live.matchs[0].id, 'or_evt_fifa_25');
   assert.equal(live.matchs[0].couverture_1xbet_verifiee, true);
+  assert.equal(live.matchs[0].categorie, 'FC 25');
+  assert.equal(live.matchs[0].format, '3x3');
   assert.equal(live.matchs[0].cotes_1xbet[0].issues.length, 2);
   assert.equal(live.appelsPayants, 1);
   assert.equal(appelsRaw.length, 2);

@@ -15,7 +15,7 @@ const resultats = normaliserCandidats([
 
 assert.equal(resultats.length, 1);
 assert.equal(resultats[0].id, 'volta-1');
-assert.equal(resultats[0].categorie, 'Autres FIFA / EA FC');
+assert.equal(resultats[0].categorie, 'VOLTA');
 assert.equal(resultats[0].format, '4x4');
 assert.equal(resultats[0].couverture_1xbet_verifiee, false);
 assert.equal(resultats[0].bookmaker_verifie, false);

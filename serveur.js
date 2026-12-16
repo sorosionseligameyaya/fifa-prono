@@ -43,6 +43,7 @@ const CATEGORIES = [
   'FC 24',
   'FC 25',
   'FC 26',
+  'VOLTA',
   'Autres FIFA / EA FC'
 ];
 

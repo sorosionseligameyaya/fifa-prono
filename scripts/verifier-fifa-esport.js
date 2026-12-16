@@ -43,7 +43,9 @@ const voltaOddsRelay = {
 };
 assert.equal(estMatchFifaEsport(voltaOddsRelay), true);
 assert.equal(identifierFifaEsport(voltaOddsRelay).format, '4x4');
+assert.equal(identifierFifaEsport(voltaOddsRelay).categorie, 'VOLTA');
 assert.equal(identifierFifaEsport({ league: 'soccer_esportsbattle_volta_2x3_mins', home: 'A', away: 'B' }).format, '2x3');
+assert.equal(identifierFifaEsport({ league: 'soccer_esportsbattle_volta_2x3_mins', home: 'A', away: 'B' }).categorie, 'VOLTA');
 
 const penalty = {
   league: 'FC 25 Penalty',

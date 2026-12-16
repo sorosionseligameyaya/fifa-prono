@@ -379,8 +379,48 @@
 
     <h2>Statistiques</h2>
 
+    <div class="card">
+      <h3>Archive des résultats FIFA</h3>
+      <p class="muted">Enregistre les scores finaux connus. Les statistiques seront calculées uniquement à partir de ces résultats.</p>
+      <p id="archive-fifa-resume" class="notice">Chargement de l’archive...</p>
+      <div class="form-grid">
+        <label>Code administrateur (FIFA_RESULTATS_TOKEN)
+          <input id="fifa-admin-token" type="password" autocomplete="off" placeholder="Code configuré dans Render">
+        </label>
+        <label>Identifiant du match
+          <input id="fifa-result-id" placeholder="ID OddsRelay ou référence unique">
+        </label>
+        <label>Équipe à domicile
+          <input id="fifa-result-home" placeholder="Nom exact de l’équipe">
+        </label>
+        <label>Équipe à l’extérieur
+          <input id="fifa-result-away" placeholder="Nom exact de l’équipe">
+        </label>
+        <label>Score domicile
+          <input id="fifa-result-score-home" type="number" min="0" max="99" step="1">
+        </label>
+        <label>Score extérieur
+          <input id="fifa-result-score-away" type="number" min="0" max="99" step="1">
+        </label>
+        <label>Compétition
+          <input id="fifa-result-league" placeholder="Nom de la compétition">
+        </label>
+        <label>Catégorie
+          <select id="fifa-result-category" class="filter">
+            <option>VOLTA</option><option>FIFA 23</option><option>FC 24</option><option>FC 25</option><option>FC 26</option><option>Autres FIFA / EA FC</option>
+          </select>
+        </label>
+        <label>Date du match
+          <input id="fifa-result-date" type="datetime-local">
+        </label>
+      </div>
+      <button class="refresh" id="fifa-save-result" type="button">Enregistrer le résultat final</button>
+      <p id="fifa-result-message" class="muted" aria-live="polite"></p>
+      <p class="notice">Une saisie manuelle n’est pas une vérification indépendante du fournisseur. N’enregistre que des scores finaux confirmés.</p>
+    </div>
     <div id="statistiques" class="card">
-      <p>Historique en attente des premiers pronostics vérifiés.</p>
+      <h3>Derniers résultats enregistrés</h3>
+      <div id="fifa-result-list">Aucun résultat chargé.</div>
     </div>
 
   </section>
@@ -388,7 +428,7 @@
 </main>
 
 <footer>
-  FIFA PRONO · Version <span id="version">4.6.0</span>
+  FIFA PRONO · Version <span id="version">4.7.0</span>
   · <a href="/api/diagnostic-oddsrelay-devis" target="_blank" rel="noopener">Vérifier les devis 1xBet (sans dépense)</a>
   · Aucun pari n'est garanti.
 </footer>
@@ -655,6 +695,59 @@
 
     }
   }
+
+  // ARCHIVE DES RESULTATS : stockage Neon, saisie protégée par jeton serveur.
+  async function chargerArchiveFifa() {
+    const resume = document.getElementById('archive-fifa-resume');
+    const liste = document.getElementById('fifa-result-list');
+    if (!resume || !liste) return;
+    try {
+      const response = await fetch('/api/historique-fifa');
+      const data = await response.json();
+      if (!response.ok || !data.succes) throw new Error(data.erreur || 'Archive indisponible.');
+      resume.textContent = data.total + ' résultat(s) final(aux) enregistré(s) dans Neon.';
+      liste.replaceChildren();
+      if (!data.resultats.length) liste.textContent = 'Aucun score final enregistré. L’archive commencera à se construire après les premières saisies.';
+      else data.resultats.forEach(r => liste.appendChild(creerElement('p', 'muted',
+        r.date_match + ' · ' + r.categorie + ' · ' + r.championnat + ' : ' +
+        r.domicile + ' ' + r.score_domicile + '–' + r.score_exterieur + ' ' + r.exterieur +
+        ' · saisie ' + r.source_saisie)));
+    } catch (error) { resume.textContent = error.message; liste.textContent = 'Vérifie la connexion à Neon.'; }
+  }
+
+  async function enregistrerResultatFifa() {
+    const message = document.getElementById('fifa-result-message');
+    const bouton = document.getElementById('fifa-save-result');
+    const valeur = id => document.getElementById(id).value.trim();
+    const dateLocale = valeur('fifa-result-date');
+    let date;
+    try { date = dateLocale ? new Date(dateLocale).toISOString() : new Date().toISOString(); }
+    catch (_) { message.textContent = 'Date du match invalide.'; return; }
+    const corps = {
+      event_id: valeur('fifa-result-id'), domicile: valeur('fifa-result-home'),
+      exterieur: valeur('fifa-result-away'),
+      score_domicile: Number(valeur('fifa-result-score-home')),
+      score_exterieur: Number(valeur('fifa-result-score-away')),
+      championnat: valeur('fifa-result-league'),
+      categorie: valeur('fifa-result-category'), date
+    };
+    bouton.disabled = true; message.textContent = 'Enregistrement du résultat...';
+    try {
+      const response = await fetch('/api/historique-fifa/resultats', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + valeur('fifa-admin-token') },
+        body: JSON.stringify(corps)
+      });
+      const data = await response.json();
+      if (!response.ok || !data.succes) throw new Error(data.erreur || 'Enregistrement refusé.');
+      message.textContent = data.message;
+      ['fifa-result-id','fifa-result-home','fifa-result-away','fifa-result-score-home','fifa-result-score-away','fifa-result-league'].forEach(id => document.getElementById(id).value = '');
+      await chargerArchiveFifa();
+    } catch (error) { message.textContent = error.message; }
+    finally { bouton.disabled = false; }
+  }
+  document.getElementById('fifa-save-result').addEventListener('click', enregistrerResultatFifa);
+  chargerArchiveFifa();
 
   // FILTRE
   document.getElementById('filtre-categorie')

@@ -55,7 +55,7 @@ const DELAI_API_MS = 5000;
 
 const etat = {
   nom: 'FIFA PRONO',
-  version: '4.5.4',
+  version: '4.5.5',
   source: process.env.ODDSRELAY_API_KEY ? 'OddsRelay / 1xBet' : 'PulseScore',
   quotaMensuelEpuise: false,
   quotaBloqueDepuis: null,
@@ -350,11 +350,24 @@ async function actualiserMatchs(force = false) {
   await restaurationRuntime;
 
   if (process.env.ODDSRELAY_API_KEY) {
+    // Sécurité financière : les appels payants sont désactivés par défaut.
+    // Le diagnostic des devis est disponible séparément via /api/diagnostic-oddsrelay-devis.
+    if (process.env.ODDSRELAY_AUTORISER_COTES_PAYANTES !== 'true') {
+      etat.source = 'OddsRelay / devis uniquement';
+      etat.oddsRelay = {
+        ...(etat.oddsRelay || {}),
+        etat: 'DEVIS_REQUIS',
+        appelsPayants: 0,
+        coutTotal: 0
+      };
+      etat.derniereErreur = 'Cotes 1xBet non téléchargées : activez explicitement ODDSRELAY_AUTORISER_COTES_PAYANTES après examen des devis.';
+      return matchs;
+    }
     const dureeCache = etat.source === 'OddsRelay / 1xBet' ? 5 * 60 * 1000 : CACHE_MS;
     if (!force && dernierChargement > 0 && Date.now() - dernierChargement < dureeCache) return matchs;
     chargementEnCours = (async () => {
       try {
-        const resultat = await recupererMatchsFifa1xBet(process.env.ODDSRELAY_API_KEY);
+        const resultat = await recupererMatchsFifa1xBet(process.env.ODDSRELAY_API_KEY, fetch, { regions: ['ci', 'global'], autoriserAppelsPayants: true });
         matchs = resultat.matchs;
         etat.source = 'OddsRelay / 1xBet';
         etat.donneesVerifiees = matchs.length > 0;
@@ -515,6 +528,45 @@ app.get('/', (req, res) => {
 // =====================================
 // SANTE
 // =====================================
+
+// DEVIS ODDSRELAY — uniquement des requêtes quote=true, jamais de cotes payantes
+let devisOddsRelayEnCours = null;
+let dernierDevisOddsRelay = null;
+let dernierDevisOddsRelayAt = 0;
+app.get('/api/diagnostic-oddsrelay-devis', async (req, res) => {
+  if (!process.env.ODDSRELAY_API_KEY) {
+    return res.json({ succes: true, etat: 'CLE_ABSENTE', message: 'Clé OddsRelay absente.' });
+  }
+  if (dernierDevisOddsRelay && Date.now() - dernierDevisOddsRelayAt < 10 * 60 * 1000) {
+    return res.json({ succes: true, cache: true, ...dernierDevisOddsRelay });
+  }
+  if (!devisOddsRelayEnCours) {
+    devisOddsRelayEnCours = recupererMatchsFifa1xBet(process.env.ODDSRELAY_API_KEY, fetch, {
+      regions: ['ci', 'global'],
+      autoriserAppelsPayants: false
+    }).then(resultat => {
+      dernierDevisOddsRelay = resultat;
+      dernierDevisOddsRelayAt = Date.now();
+      etat.oddsRelay = {
+        ...(etat.oddsRelay || {}),
+        etat: resultat.etat,
+        appelsPayants: 0,
+        coutTotal: 0,
+        coutEstimeTotal: resultat.coutEstimeTotal,
+        devisRegions: resultat.devisRegions
+      };
+      return resultat;
+    }).finally(() => { devisOddsRelayEnCours = null; });
+  }
+  try {
+    return res.json({ succes: true, cache: false, ...await devisOddsRelayEnCours });
+  } catch (erreur) {
+    console.error('Devis OddsRelay :', erreur.message);
+    return res.status(erreur.status || 502).json({
+      succes: false, etat: 'ERREUR_DEVIS', erreur: erreur.message
+    });
+  }
+});
 
 // DIAGNOSTIC ODDSRELAY — découverte gratuite, sans appel de cotes payantes
 let diagnosticOddsRelayEnCours = null;

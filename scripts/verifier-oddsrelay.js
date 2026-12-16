@@ -94,9 +94,9 @@ async function main() {
     }
     if (adresse.pathname === '/v2/events') {
       const sportKey = adresse.searchParams.get('sport');
-      assert.equal(sportKey, 'soccer');
+      assert.ok(['soccer', 'soccer_champions_volta_league_4x4_2x3_mins', 'soccer_esportsbattle_volta_2x3_mins', 'soccer_virtual_ecomp_bundesliga_2x4_mins', 'soccer_virtual_ecomp_copa_libertadores_2x4_mins', 'soccer_virtual_ecomp_premier_league_2x4_mins', 'soccer_virtual_ecomp_serie_a_2x4_mins', 'soccer_volta_fa_cup_4x4_2x3_mins', 'soccer_volta_international_iii_4x4_2x3_mins', 'soccer_volta_seria_a_4x4_2x3_mins'].includes(sportKey));
       assert.ok(['ci', 'global'].includes(adresse.searchParams.get('region')));
-      const matchFifa = adresse.searchParams.get('region') === 'ci';
+      const matchFifa = adresse.searchParams.get('region') === 'ci' && sportKey === 'soccer_champions_volta_league_4x4_2x3_mins';
       return {
         ok: true,
         json: async () => ({
@@ -123,10 +123,10 @@ async function main() {
   assert.equal(diagnostic.catalogueSportsComplet, true);
   assert.equal(diagnostic.regionsInspectees.includes('ci'), true);
   assert.equal(diagnostic.regionsInspectees.includes('global'), true);
-  assert.equal(diagnostic.sportsSoccerEsportParRegion.ci.length, 0);
-  assert.equal(diagnostic.sportsSoccerEsportParRegion.global.length, 0);
+  assert.equal(diagnostic.sportsSoccerEsportParRegion.ci.length, 9);
+  assert.equal(diagnostic.sportsSoccerEsportParRegion.global.length, 9);
   assert.equal(diagnostic.evenementsSoccerEsport, 1);
-  assert.equal(appels.length, 4);
+  assert.equal(appels.length, 22);
   assert.equal(appels.every(a => a.options.headers.Authorization === 'Bearer test-key'), true);
   assert.equal(appels.some(a => a.url.includes('/v2/odds/')), false);
   const appelsRaw = [];

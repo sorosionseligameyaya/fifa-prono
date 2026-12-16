@@ -59,7 +59,7 @@ const DELAI_API_MS = 5000;
 
 const etat = {
   nom: 'FIFA PRONO',
-  version: '4.7.0',
+  version: '4.7.1',
   source: process.env.ODDSRELAY_API_KEY ? 'OddsRelay / 1xBet' : 'PulseScore',
   quotaMensuelEpuise: false,
   quotaBloqueDepuis: null,
@@ -382,7 +382,7 @@ async function actualiserMatchs(force = false) {
         dernierChargement = Date.now();
         try { await persisterEtatRuntime(); }
         catch (erreurCache) { console.error('Sauvegarde des événements FIFA impossible :', erreurCache.message); }
-        console.log('FIFA PRONO V4.7.0 : ' + matchs.length + ' événements FIFA détectés sans cotes payantes.');
+        console.log('FIFA PRONO V4.7.1 : ' + matchs.length + ' événements FIFA détectés sans cotes payantes.');
         return matchs;
       } catch (error) {
         etat.derniereErreur = error.message;
@@ -448,7 +448,7 @@ async function actualiserMatchs(force = false) {
       }
 
       console.log(
-        'FIFA PRONO V4.7.0 : ' +
+        'FIFA PRONO V4.7.1 : ' +
         matchs.length +
         ' matchs virtuels récupérés.'
       );
@@ -2022,7 +2022,7 @@ restaurationRuntime = restaurerEtatRuntime().catch(error => {
 
 app.listen(PORT, '0.0.0.0', () => {
   console.log(
-    'FIFA PRONO V4.7.0 démarré sur le port ' + PORT
+    'FIFA PRONO V4.7.1 démarré sur le port ' + PORT
   );
 
   if (!process.env.PULSESCORE_API_KEY) {

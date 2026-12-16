@@ -647,7 +647,7 @@
       });
       let response = await fetch('/api/analyse-historique-fifa?' + params.toString());
       let data = await response.json();
-      if (!response.ok && response.status === 404) {
+      if (!response.ok && response.status === 404 && match.categorie === 'FIFA 23') {
         const fallback = new URLSearchParams({ equipe1: match.domicile, equipe2: match.exterieur });
         response = await fetch('/api/analyse-fifa23?' + fallback.toString());
         data = await response.json();

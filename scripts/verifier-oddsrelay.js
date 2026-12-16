@@ -210,6 +210,45 @@ async function main() {
   assert.equal(devisSeul.coutEstimeTotal, 6);
   assert.equal(appelsDevisSeulement, 2);
 
+  // Une région sans 1xBet ne doit pas bloquer le devis des autres régions.
+  const regionsTestees = [];
+  const devisPartiel = await recupererMatchsFifa1xBet('test-key', async (url) => {
+    const adresse = new URL(String(url));
+    const region = adresse.searchParams.get('region');
+    regionsTestees.push(region);
+    if (region === 'ci') {
+      return {
+        ok: false,
+        status: 403,
+        json: async () => ({ error: { code: 'bookmaker_not_in_region' } })
+      };
+    }
+    assert.equal(region, 'global');
+    assert.equal(adresse.searchParams.get('quote'), 'true');
+    return { ok: true, json: async () => ({ cost: 7, remaining: 30 }) };
+  }, { now: '2026-12-16T06:00:00Z', regions: ['ci', 'global'] });
+  assert.equal(devisPartiel.etat, 'DEVIS_EN_ATTENTE_VALIDATION');
+  assert.equal(devisPartiel.coutEstimeTotal, 7);
+  assert.deepEqual(devisPartiel.regionsVerifiees, ['global']);
+  assert.deepEqual(devisPartiel.regionsIndisponibles, ['ci']);
+  assert.equal(devisPartiel.appelsPayants, 0);
+  assert.deepEqual(regionsTestees, ['ci', 'global']);
+
+  // Si 1xBet est indisponible partout, aucun appel payant n'est tenté.
+  let appelsAucunBookmaker = 0;
+  const aucunBookmaker = await recupererMatchsFifa1xBet('test-key', async () => {
+    appelsAucunBookmaker += 1;
+    return {
+      ok: false,
+      status: 403,
+      json: async () => ({ error: { code: 'bookmaker_not_in_region' } })
+    };
+  }, { regions: ['ci', 'global'] });
+  assert.equal(aucunBookmaker.etat, 'BOOKMAKER_INDISPONIBLE_DANS_LES_REGIONS');
+  assert.equal(aucunBookmaker.appelsPayants, 0);
+  assert.equal(aucunBookmaker.devisRegions.length, 2);
+  assert.equal(appelsAucunBookmaker, 2);
+
   let appelsSansSolde = 0;
   const sansSolde = await recupererMatchsFifa1xBet('test-key', async () => {
     appelsSansSolde += 1;

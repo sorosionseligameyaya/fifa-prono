@@ -35,6 +35,15 @@ const volta = {
 assert.equal(identifierFifaEsport(volta).format, 'Volta');
 assert.equal(identifierFifaEsport(volta).edition, 'FIFA 23');
 
+const voltaOddsRelay = {
+  league: 'soccer_champions_volta_league_4x4_2x3_mins',
+  home: 'Liverpool (Sheva)',
+  away: 'Paris (Dreamer)',
+  format: { kind: 'esports', name: 'soccer champions volta league 4x4 2x3 mins' }
+};
+assert.equal(estMatchFifaEsport(voltaOddsRelay), true);
+assert.equal(identifierFifaEsport(voltaOddsRelay).format, '4x4');
+
 const penalty = {
   league: 'FC 25 Penalty',
   home: 'Player 1',

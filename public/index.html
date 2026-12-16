@@ -5,7 +5,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#101827">
-  <title>FIFA PRONO V4.5.6</title>
+  <title>FIFA PRONO V4.6.0</title>
 
   <style>
     :root {
@@ -387,7 +387,7 @@
 </main>
 
 <footer>
-  FIFA PRONO · Version <span id="version">4.5.6</span>
+  FIFA PRONO · Version <span id="version">4.6.0</span>
   · <a href="/api/diagnostic-oddsrelay-devis" target="_blank" rel="noopener">Vérifier les devis 1xBet (sans dépense)</a>
   · Aucun pari n'est garanti.
 </footer>
@@ -547,13 +547,49 @@
       const statut = creerElement(
         'span',
         'match-status',
-        'Résultat à vérifier'
+        match.couverture_1xbet_verifiee
+          ? 'Cotes 1xBet vérifiées'
+          : 'Événement détecté · cotes non vérifiées'
       );
-
-      carte.append(equipes, infos, statut);
+      const boutonAnalyse = creerElement('button', 'refresh', 'Analyser ce match');
+      boutonAnalyse.type = 'button';
+      boutonAnalyse.addEventListener('click', () => analyserMatchDecouvert(match));
+      const zoneAnalyse = creerElement('div', 'match-analysis hidden');
+      carte.append(equipes, infos, statut, boutonAnalyse, zoneAnalyse);
       zone.appendChild(carte);
 
     });
+  }
+
+  // Analyse d'un match découvert : uniquement si les deux équipes
+  // existent dans l'archive historique. Aucune statistique n'est inventée.
+  async function analyserMatchDecouvert(match) {
+    const carte = [...document.querySelectorAll('.match-card')].find(el =>
+      el.textContent.includes(match.domicile) && el.textContent.includes(match.exterieur)
+    );
+    const zone = carte ? carte.querySelector('.match-analysis') : null;
+    const bouton = carte ? carte.querySelector('button.refresh') : null;
+    if (!zone || !bouton) return;
+    zone.classList.remove('hidden');
+    zone.textContent = 'Recherche des statistiques historiques...';
+    bouton.disabled = true;
+    try {
+      const params = new URLSearchParams({ equipe1: match.domicile, equipe2: match.exterieur });
+      const response = await fetch('/api/analyse-fifa23?' + params.toString());
+      const data = await response.json();
+      if (!response.ok || !data.succes) throw new Error(data.erreur || 'Historique indisponible.');
+      zone.replaceChildren();
+      zone.append(
+        creerElement('strong', '', 'Analyse historique indicative'),
+        creerElement('p', 'muted', match.domicile + ' : ' + data.equipe1.taux_victoires + '% de victoires sur ' + data.equipe1.matchs + ' matchs.'),
+        creerElement('p', 'muted', match.exterieur + ' : ' + data.equipe2.taux_victoires + '% de victoires sur ' + data.equipe2.matchs + ' matchs.'),
+        creerElement('p', 'muted', 'Buts attendus : ' + data.buts_attendus.equipe1 + ' – ' + data.buts_attendus.equipe2 + ' (historique).'),
+        creerElement('p', 'muted', 'Tendances : +1,5 ' + data.tendances_historiques.plus_de_1_5 + '% · +2,5 ' + data.tendances_historiques.plus_de_2_5 + '% · BTTS ' + data.tendances_historiques.btts + '%.'),
+        creerElement('p', 'notice', data.avertissement || 'Les statistiques passées ne garantissent aucun résultat.')
+      );
+    } catch (error) {
+      zone.textContent = error.message + ' Aucune analyse prédictive ne sera fabriquée sans historique correspondant.';
+    } finally { bouton.disabled = false; }
   }
 
   // CHARGEMENT DES DONNEES
@@ -594,10 +630,10 @@
       afficherCategories();
       afficherMatchs();
 
-      document.getElementById('etat-source').textContent = data.source === 'OddsRelay / 1xBet'
+      document.getElementById('etat-source').textContent = String(data.source || '').startsWith('OddsRelay')
         ? (tousLesMatchs.length
-          ? 'Source : OddsRelay / 1xBet · ' + tousLesMatchs.length + ' matchs avec cotes 1xBet vérifiées.'
-          : 'Aucun match FIFA / EA FC avec cotes 1xBet vérifiées pour le moment.')
+          ? 'Source : OddsRelay · ' + tousLesMatchs.length + ' événements FIFA détectés gratuitement. Cotes 1xBet non vérifiées.'
+          : 'Aucun événement FIFA / EA FC détecté pour le moment. Aucun crédit OddsRelay dépensé.')
         : (data.cache_secours
           ? 'MODE SECOURS : cache Neon récent · ' + tousLesMatchs.length + ' matchs. Quota PulseScore épuisé.'
           : 'Source : PulseScore | ' + tousLesMatchs.length + ' matchs virtuels récupérés.');
@@ -643,8 +679,8 @@
 
       if (data.oddsrelay_configuree) {
         zoneEtat.textContent = data.total_matchs > 0
-          ? 'Source active : OddsRelay / 1xBet · ' + data.total_matchs + ' matchs confirmés.'
-          : (data.derniere_erreur || 'OddsRelay / 1xBet configuré · En attente de matchs FIFA confirmés.');
+          ? 'Source active : OddsRelay · ' + data.total_matchs + ' événements FIFA détectés gratuitement. Les cotes 1xBet restent non vérifiées.'
+          : (data.derniere_erreur || 'OddsRelay configuré · Recherche gratuite des événements FIFA en cours.');
       } else if (data.quota_mensuel_epuise) {
         zoneEtat.textContent = 'QUOTA MENSUEL PULSESCORE ÉPUISÉ. Les appels sont bloqués pour protéger le quota. ' +
           (data.cache_matchs_perime ? 'Aucun cache de matchs assez récent pour pronostiquer.' : 'Le cache Neon récent peut être consulté avec avertissement.');

@@ -842,10 +842,14 @@ app.get('/api/actualiser', async (req, res) => {
 
     res.json({
       succes: true,
-      message: etat.quotaMensuelEpuise
-        ? 'Cache Neon récent chargé. Aucun nouvel appel PulseScore n’a été effectué.'
-        : 'Matchs actualisés depuis PulseScore.',
-      source: etat.quotaMensuelEpuise ? 'Neon PostgreSQL (cache de secours)' : 'PulseScore',
+      message: String(etat.source || '').startsWith('OddsRelay')
+        ? 'Événements FIFA détectés depuis le catalogue OddsRelay. Aucune cote payante téléchargée.'
+        : etat.quotaMensuelEpuise
+          ? 'Cache Neon récent chargé. Aucun nouvel appel PulseScore n’a été effectué.'
+          : 'Matchs actualisés depuis PulseScore.',
+      source: String(etat.source || '').startsWith('OddsRelay')
+        ? etat.source
+        : etat.quotaMensuelEpuise ? 'Neon PostgreSQL (cache de secours)' : 'PulseScore',
       cache_secours: etat.quotaMensuelEpuise && !etat.cacheMatchsPerime,
       cache_perime: etat.cacheMatchsPerime,
       cache_mis_a_jour: etat.cacheMatchsMisAJour,

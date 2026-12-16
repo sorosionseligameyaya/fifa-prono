@@ -760,6 +760,10 @@
       message.textContent = 'Renseigne les deux scores finaux.';
       return;
     }
+    if (!valeur('fifa-result-score-home') || !valeur('fifa-result-score-away')) {
+      message.textContent = 'Renseigne les deux scores finaux.';
+      return;
+    }
     const corps = {
       event_id: valeur('fifa-result-id'), domicile: valeur('fifa-result-home'),
       exterieur: valeur('fifa-result-away'),

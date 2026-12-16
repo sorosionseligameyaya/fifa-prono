@@ -5,7 +5,7 @@
   "main": "serveur.js",
   "scripts": {
     "start": "node serveur.js",
-    "test": "node --check serveur.js && node scripts/verifier-interface.js && node scripts/verifier-cache.js && node scripts/verifier-fifa-esport.js && node scripts/verifier-matchs-decouverts.js && node scripts/verifier-oddsrelay.js"
+    "test": "node --check serveur.js && node scripts/verifier-interface.js && node scripts/verifier-cache.js && node scripts/verifier-fifa-esport.js && node scripts/verifier-matchs-decouverts.js && node scripts/verifier-recherche-equipe.js && node scripts/verifier-analyse-fifa23.js && node scripts/verifier-oddsrelay.js"
   },
   "dependencies": {
     "express": "^4.21.2",

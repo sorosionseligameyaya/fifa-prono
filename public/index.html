@@ -641,9 +641,22 @@
       const pulse = data.pulseScore || {};
 
       if (data.oddsrelay_configuree) {
+        const odds = data.oddsrelay || {};
+        const devis = Array.isArray(odds.devisRegions) ? odds.devisRegions : [];
+        const detailDevis = devis.length
+          ? ' Devis : ' + devis.map(d =>
+              d.region.toUpperCase() + ' = ' +
+              (Number.isFinite(Number(d.cout)) ? d.cout + ' crédit(s)' : 'indisponible')
+            ).join(' · ') +
+            (Number.isFinite(Number(odds.coutEstimeTotal))
+              ? ' · Total estimé : ' + odds.coutEstimeTotal + ' crédit(s).'
+              : '.')
+          : '';
         zoneEtat.textContent = data.total_matchs > 0
           ? 'Source active : OddsRelay / 1xBet · ' + data.total_matchs + ' matchs confirmés.'
-          : (data.derniere_erreur || 'OddsRelay / 1xBet configuré · En attente de matchs FIFA confirmés.');
+          : (odds.etat === 'DEVIS_EN_ATTENTE_VALIDATION'
+              ? 'Aucun match affiché : devis 1xBet vérifiés, aucun appel payant effectué.' + detailDevis
+              : (data.derniere_erreur || 'OddsRelay / 1xBet configuré · En attente de matchs FIFA confirmés.') + detailDevis);
       } else if (data.quota_mensuel_epuise) {
         zoneEtat.textContent = 'QUOTA MENSUEL PULSESCORE ÉPUISÉ. Les appels sont bloqués pour protéger le quota. ' +
           (data.cache_matchs_perime ? 'Aucun cache de matchs assez récent pour pronostiquer.' : 'Le cache Neon récent peut être consulté avec avertissement.');

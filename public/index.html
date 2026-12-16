@@ -225,6 +225,29 @@
       margin-top: 9px;
     }
 
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 10px;
+      margin: 12px 0;
+    }
+    .form-grid label {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .form-grid input, .form-grid select {
+      width: 100%;
+      min-width: 0;
+      padding: 11px;
+      color: var(--text);
+      background: var(--panel2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+
     .filter {
       width: 100%;
       padding: 12px;
@@ -397,10 +420,10 @@
           <input id="fifa-result-away" placeholder="Nom exact de l’équipe">
         </label>
         <label>Score domicile
-          <input id="fifa-result-score-home" type="number" min="0" max="99" step="1">
+          <input id="fifa-result-score-home" type="number" min="0" max="99" step="1" required>
         </label>
         <label>Score extérieur
-          <input id="fifa-result-score-away" type="number" min="0" max="99" step="1">
+          <input id="fifa-result-score-away" type="number" min="0" max="99" step="1" required>
         </label>
         <label>Compétition
           <input id="fifa-result-league" placeholder="Nom de la compétition">
@@ -616,13 +639,23 @@
     zone.textContent = 'Recherche des statistiques historiques...';
     bouton.disabled = true;
     try {
-      const params = new URLSearchParams({ equipe1: match.domicile, equipe2: match.exterieur });
-      const response = await fetch('/api/analyse-fifa23?' + params.toString());
-      const data = await response.json();
+      const params = new URLSearchParams({
+        equipe1: match.domicile,
+        equipe2: match.exterieur,
+        categorie: match.categorie || '',
+        championnat: match.championnat || ''
+      });
+      let response = await fetch('/api/analyse-historique-fifa?' + params.toString());
+      let data = await response.json();
+      if (!response.ok && response.status === 404) {
+        const fallback = new URLSearchParams({ equipe1: match.domicile, equipe2: match.exterieur });
+        response = await fetch('/api/analyse-fifa23?' + fallback.toString());
+        data = await response.json();
+      }
       if (!response.ok || !data.succes) throw new Error(data.erreur || 'Historique indisponible.');
       zone.replaceChildren();
       zone.append(
-        creerElement('strong', '', 'Analyse historique indicative'),
+        creerElement('strong', '', data.source || 'Analyse historique indicative'),
         creerElement('p', 'muted', match.domicile + ' : ' + data.equipe1.taux_victoires + '% de victoires sur ' + data.equipe1.matchs + ' matchs.'),
         creerElement('p', 'muted', match.exterieur + ' : ' + data.equipe2.taux_victoires + '% de victoires sur ' + data.equipe2.matchs + ' matchs.'),
         creerElement('p', 'muted', 'Buts attendus : ' + data.buts_attendus.equipe1 + ' – ' + data.buts_attendus.equipe2 + ' (historique).'),
@@ -723,6 +756,10 @@
     let date;
     try { date = dateLocale ? new Date(dateLocale).toISOString() : new Date().toISOString(); }
     catch (_) { message.textContent = 'Date du match invalide.'; return; }
+    if (!valeur('fifa-result-score-home') || !valeur('fifa-result-score-away')) {
+      message.textContent = 'Renseigne les deux scores finaux.';
+      return;
+    }
     const corps = {
       event_id: valeur('fifa-result-id'), domicile: valeur('fifa-result-home'),
       exterieur: valeur('fifa-result-away'),

@@ -41,6 +41,15 @@ async function main() {
   });
   assert.equal(fc26.id, 'or_evt_126');
 
+  const voltaOddsRelay = evenementVersFifa({
+    id: 'or_evt_volta',
+    sport_key: 'soccer_champions_volta_league_4x4_2x3_mins',
+    competition_key: 'soccer_volta_international_iii_4x4_2x3_mins',
+    home_team: 'Liverpool (Sheva)',
+    away_team: 'Paris (Dreamer)'
+  });
+  assert.equal(voltaOddsRelay.id, 'or_evt_volta');
+
   const eventNomSeul = evenementVersFifa({
     id: 'or_evt_name',
     sport_title: 'Esports',

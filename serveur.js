@@ -55,7 +55,7 @@ const DELAI_API_MS = 5000;
 
 const etat = {
   nom: 'FIFA PRONO',
-  version: '4.5.5',
+  version: '4.5.6',
   source: process.env.ODDSRELAY_API_KEY ? 'OddsRelay / 1xBet' : 'PulseScore',
   quotaMensuelEpuise: false,
   quotaBloqueDepuis: null,
@@ -350,19 +350,19 @@ async function actualiserMatchs(force = false) {
   await restaurationRuntime;
 
   if (process.env.ODDSRELAY_API_KEY) {
-    // Sécurité financière : les appels payants sont désactivés par défaut.
-    // Le diagnostic des devis est disponible séparément via /api/diagnostic-oddsrelay-devis.
-    if (process.env.ODDSRELAY_AUTORISER_COTES_PAYANTES !== 'true') {
-      etat.source = 'OddsRelay / devis uniquement';
-      etat.oddsRelay = {
-        ...(etat.oddsRelay || {}),
-        etat: 'DEVIS_REQUIS',
-        appelsPayants: 0,
-        coutTotal: 0
-      };
-      etat.derniereErreur = 'Cotes 1xBet non téléchargées : activez explicitement ODDSRELAY_AUTORISER_COTES_PAYANTES après examen des devis.';
-      return matchs;
-    }
+    // Verrou financier permanent pour les actualisations automatiques :
+    // aucun appel brut payant ne part depuis /api/matchs, même si une variable
+    // Render est réglée par erreur. Le devis reste accessible séparément.
+    etat.source = 'OddsRelay / devis uniquement';
+    etat.oddsRelay = {
+      ...(etat.oddsRelay || {}),
+      etat: 'DEVIS_EN_ATTENTE_VALIDATION',
+      appelsPayants: 0,
+      coutTotal: 0
+    };
+    etat.derniereErreur = 'Aucune cote téléchargée : les appels payants OddsRelay sont bloqués dans les actualisations automatiques.';
+    return matchs;
+
     const dureeCache = etat.source === 'OddsRelay / 1xBet' ? 5 * 60 * 1000 : CACHE_MS;
     if (!force && dernierChargement > 0 && Date.now() - dernierChargement < dureeCache) return matchs;
     chargementEnCours = (async () => {
@@ -456,7 +456,7 @@ async function actualiserMatchs(force = false) {
       }
 
       console.log(
-        'FIFA PRONO V4.5.5 : ' +
+        'FIFA PRONO V4.5.6 : ' +
         matchs.length +
         ' matchs virtuels récupérés.'
       );
@@ -1911,7 +1911,7 @@ restaurationRuntime = restaurerEtatRuntime().catch(error => {
 
 app.listen(PORT, '0.0.0.0', () => {
   console.log(
-    'FIFA PRONO V4.5.5 démarré sur le port ' + PORT
+    'FIFA PRONO V4.5.6 démarré sur le port ' + PORT
   );
 
   if (!process.env.PULSESCORE_API_KEY) {

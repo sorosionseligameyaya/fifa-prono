@@ -1133,5 +1133,38 @@ initialiser();
 
 </script>
 
+<section id="fixture-public" style="padding:16px;margin:12px;border:1px solid #64748b;border-radius:12px">
+<h2>Rencontres FIFA — couverture publique</h2>
+<p>Source indépendante FixtureOdds / 1xBet. Avant-match uniquement.</p>
+<button id="actualiser-fixture-public" type="button">Actualiser</button>
+<div id="liste-fixture-public" aria-live="polite">Chargement…</div>
+</section>
+<script>
+(async function () {
+  const zone = document.getElementById('liste-fixture-public');
+  async function charger() {
+    zone.textContent = 'Chargement…';
+    try {
+      const r = await fetch('/api/rencontres-fixtureodds');
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.erreur || 'Source indisponible');
+      zone.replaceChildren();
+      if (!d.rencontres.length) zone.textContent = 'Aucune rencontre FIFA disponible dans la couverture consultée.';
+      for (const m of d.rencontres) {
+        const p = document.createElement('p');
+        p.textContent = m.domicile + ' – ' + m.exterieur + ' · ' + m.championnat + ' · ' + new Date(m.date).toLocaleString('fr-FR');
+        zone.appendChild(p);
+      }
+      if (d.erreurs.length || d.liguesNonParcourues) {
+        const p = document.createElement('p');
+        p.textContent = 'Couverture partielle : ' + d.erreurs.length + ' erreur(s), ' + d.liguesNonParcourues + ' ligue(s) non parcourue(s).';
+        zone.appendChild(p);
+      }
+    } catch (e) { zone.textContent = 'Erreur : ' + e.message; }
+  }
+  document.getElementById('actualiser-fixture-public').addEventListener('click', charger);
+  await charger();
+})();
+</script>
 </body>
 </html>

@@ -35,6 +35,21 @@ app.use(express.json({ limit: '100kb' }));
 app.use(express.static(path.join(__dirname, 'public')));
 // Diagnostic gratuit, sans modification des sources actives.
 const diagnosticFixtureOdds = require('./lib/diagnostic-fixtureodds');
+const lireRencontresFixtureOdds = require('./lib/rencontres-fixtureodds');
+let cacheRencontresFixture = null;
+let chargementRencontresFixture = null;
+app.get('/api/rencontres-fixtureodds', async (req, res) => {
+  if (cacheRencontresFixture && Date.now() - cacheRencontresFixture.date < 300000)
+    return res.json(cacheRencontresFixture.data);
+  if (!chargementRencontresFixture) {
+    chargementRencontresFixture = lireRencontresFixtureOdds().then(data => {
+      cacheRencontresFixture = { date: Date.now(), data };
+      return data;
+    }).finally(() => { chargementRencontresFixture = null; });
+  }
+  try { res.json(await chargementRencontresFixture); }
+  catch (e) { res.status(502).json({ erreur: e.message }); }
+});
 let cacheDiagnosticFixtureOdds = null;
 let dateDiagnosticFixtureOdds = 0;
 let requeteDiagnosticFixtureOdds = null;

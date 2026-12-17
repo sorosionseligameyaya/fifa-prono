@@ -46,9 +46,10 @@ app.get('/api/rencontres-fixtureodds', async (req, res) => {
       try {
         await assurerTableHistoriqueFifa();
         const noms = [...new Set(data.rencontres.map(m => m.championnat))];
-        const rows = noms.length ? (await poolNeon.query(
+        const rows = noms.length && poolNeon ? (await poolNeon.query(
           'SELECT * FROM fifa_resultats_historiques WHERE championnat = ANY($1::text[]) AND statut = \'TERMINE\' ORDER BY date_match DESC', [noms]
         )).rows : [];
+        if (noms.length && !poolNeon) data.analyses_indisponibles = true;
         const parLigue = new Map();
         for (const nom of noms) parLigue.set(nom, historiqueFifa.calculerStatistiques(rows.filter(r => r.championnat === nom)));
         data.rencontres = data.rencontres.map(m => {

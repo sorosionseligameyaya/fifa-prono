@@ -55,8 +55,8 @@ app.get('/api/rencontres-fixtureodds', async (req, res) => {
           const stats = parLigue.get(m.championnat) || [];
           const trouver = nom => stats.find(s => historiqueFifa.normaliserNom(s.equipe) === historiqueFifa.normaliserNom(nom));
           const a = trouver(m.domicile), b = trouver(m.exterieur);
-          return { ...m, analyse: a && b ? historiqueFifa.construireAnalyse(a,b,{championnat:m.championnat}) : null,
-            etat_analyse: a && b ? 'HISTORIQUE_DISPONIBLE' : 'HISTORIQUE_INSUFFISANT' };
+          const analyse = historiqueFifa.construireAnalyse(a,b,{championnat:m.championnat});
+          return { ...m, analyse, etat_analyse: analyse ? 'HISTORIQUE_DISPONIBLE' : 'HISTORIQUE_INSUFFISANT' };
         });
       } catch (e) {
         data.analyses_indisponibles = true;

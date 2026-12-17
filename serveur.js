@@ -33,6 +33,23 @@ const poolNeon = process.env.DATABASE_URL
 app.use(cors());
 app.use(express.json({ limit: '100kb' }));
 app.use(express.static(path.join(__dirname, 'public')));
+// Diagnostic gratuit, sans modification des sources actives.
+const diagnosticFixtureOdds = require('./lib/diagnostic-fixtureodds');
+let cacheDiagnosticFixtureOdds = null;
+let dateDiagnosticFixtureOdds = 0;
+let requeteDiagnosticFixtureOdds = null;
+app.get('/api/diagnostic-fixtureodds', async (req, res) => {
+  if (cacheDiagnosticFixtureOdds && Date.now() - dateDiagnosticFixtureOdds < 300000) return res.json(cacheDiagnosticFixtureOdds);
+  if (!requeteDiagnosticFixtureOdds) {
+    requeteDiagnosticFixtureOdds = diagnosticFixtureOdds().then(data => {
+      cacheDiagnosticFixtureOdds = data;
+      dateDiagnosticFixtureOdds = Date.now();
+      return data;
+    }).finally(() => { requeteDiagnosticFixtureOdds = null; });
+  }
+  try { res.json(await requeteDiagnosticFixtureOdds); }
+  catch { res.status(502).json({ erreur: 'Diagnostic indisponible' }); }
+});
 
 // =====================================
 // FIFA PRONO V4.3.0

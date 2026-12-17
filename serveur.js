@@ -42,7 +42,26 @@ app.get('/api/rencontres-fixtureodds', async (req, res) => {
   if (cacheRencontresFixture && Date.now() - cacheRencontresFixture.date < 300000)
     return res.json(cacheRencontresFixture.data);
   if (!chargementRencontresFixture) {
-    chargementRencontresFixture = lireRencontresFixtureOdds().then(data => {
+    chargementRencontresFixture = lireRencontresFixtureOdds().then(async data => {
+      try {
+        await assurerTableHistoriqueFifa();
+        const noms = [...new Set(data.rencontres.map(m => m.championnat))];
+        const rows = noms.length ? (await poolNeon.query(
+          'SELECT * FROM fifa_resultats_historiques WHERE championnat = ANY($1::text[]) AND statut = \'TERMINE\' ORDER BY date_match DESC', [noms]
+        )).rows : [];
+        const parLigue = new Map();
+        for (const nom of noms) parLigue.set(nom, historiqueFifa.calculerStatistiques(rows.filter(r => r.championnat === nom)));
+        data.rencontres = data.rencontres.map(m => {
+          const stats = parLigue.get(m.championnat) || [];
+          const trouver = nom => stats.find(s => historiqueFifa.normaliserNom(s.equipe) === historiqueFifa.normaliserNom(nom));
+          const a = trouver(m.domicile), b = trouver(m.exterieur);
+          return { ...m, analyse: a && b ? historiqueFifa.construireAnalyse(a,b,{championnat:m.championnat}) : null,
+            etat_analyse: a && b ? 'HISTORIQUE_DISPONIBLE' : 'HISTORIQUE_INSUFFISANT' };
+        });
+      } catch (e) {
+        data.analyses_indisponibles = true;
+        data.avertissement_analyse = 'Archive Neon indisponible ; rencontres conservées sans analyse.';
+      }
       cacheRencontresFixture = { date: Date.now(), data };
       return data;
     }).finally(() => { chargementRencontresFixture = null; });
